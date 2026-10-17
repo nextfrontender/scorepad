@@ -1,0 +1,591 @@
+class ClubPlayer {
+  const ClubPlayer({
+    required this.name,
+    required this.initials,
+    required this.number,
+    required this.role,
+    required this.runs,
+    required this.wickets,
+    required this.average,
+    required this.strikeRate,
+    required this.bio,
+    this.photoUrl = '',
+    this.fullBio = '',
+    this.teamId = 'fearless-falcons',
+  });
+
+  final String name;
+  final String initials;
+  final int number;
+  final String role;
+  final int runs;
+  final int wickets;
+  final double average;
+  final double strikeRate;
+  final String bio;
+  final String photoUrl;
+  final String fullBio;
+  final String teamId;
+
+  String get category {
+    if (role == 'Batter' || role.contains('Batter')) return 'Batters';
+    if (role == 'Bowler' || role.contains('Bowler')) return 'Bowlers';
+    if (role == 'Wicket-keeper' || role.contains('Wicket-keeper')) {
+      return 'Keepers';
+    }
+    return 'All-rounders';
+  }
+
+  String get summaryBio => fullBio.isNotEmpty ? fullBio : bio;
+
+  static String initialsFromName(String input) {
+    final parts = input.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty) return 'FF';
+    if (parts.length == 1) {
+      return parts.first.substring(0, 1).toUpperCase();
+    }
+    return '${parts.first.substring(0, 1)}${parts.last.substring(0, 1)}'
+        .toUpperCase();
+  }
+}
+
+class ClubTeam {
+  ClubTeam({
+    required this.id,
+    required this.name,
+    this.shortName = '',
+    this.logoUrl = '',
+    List<ClubPlayer>? members,
+  }) : members = members ?? <ClubPlayer>[];
+
+  final String id;
+  String name;
+  String shortName;
+  String logoUrl;
+  final List<ClubPlayer> members;
+
+  String get displayName => shortName.isNotEmpty ? shortName : name;
+}
+
+String selectedTeamId = 'fearless-falcons';
+
+final List<ClubTeam> clubTeams = [
+  ClubTeam(
+    id: 'fearless-falcons',
+    name: 'Fearless Falcons',
+    shortName: 'FF',
+    members: [
+      ClubPlayer(
+        name: 'Arjun Rahman',
+        initials: 'AR',
+        number: 7,
+        role: 'Captain · All-rounder',
+        runs: 386,
+        wickets: 12,
+        average: 48.3,
+        strikeRate: 132.4,
+        bio:
+            'Leads from the front with calm, clever cricket and a reliable all-round game.',
+        fullBio:
+            'Arjun Rahman is the club captain and a pivotal all-round presence for Fearless Falcons. He combines calm decision-making with match-winning contributions in both the middle overs and the final overs.',
+        teamId: 'fearless-falcons',
+      ),
+      ClubPlayer(
+        name: 'Zain Malik',
+        initials: 'ZM',
+        number: 18,
+        role: 'Batter',
+        runs: 412,
+        wickets: 0,
+        average: 51.5,
+        strikeRate: 141.8,
+        bio:
+            'An attacking top-order batter who loves to take the game on in the powerplay.',
+        fullBio:
+            'Zain Malik is an aggressive top-order batter known for attacking starts and high-value partnerships. He handles pace and spin with ease and often puts pressure back on the opposition.',
+        teamId: 'fearless-falcons',
+      ),
+      ClubPlayer(
+        name: 'Imran Khan',
+        initials: 'IK',
+        number: 33,
+        role: 'Bowler',
+        runs: 54,
+        wickets: 17,
+        average: 13.5,
+        strikeRate: 108.0,
+        bio:
+            'A skilful new-ball bowler who brings pace, movement, and relentless energy.',
+        fullBio:
+            'Imran Khan is a disciplined bowler with strong control and a dangerous new-ball spell. He consistently creates chances and is trusted with early breakthroughs.',
+        teamId: 'fearless-falcons',
+      ),
+      ClubPlayer(
+        name: 'Sameer Iqbal',
+        initials: 'SI',
+        number: 11,
+        role: 'Wicket-keeper',
+        runs: 274,
+        wickets: 0,
+        average: 34.3,
+        strikeRate: 126.7,
+        bio:
+            'A sharp keeper and adaptable middle-order batter with excellent game awareness.',
+        fullBio:
+            'Sameer Iqbal blends safe keeping with smart middle-order batting. He is known for quick stumpings, strong glovework, and calm innings when the match requires control.',
+        teamId: 'fearless-falcons',
+      ),
+      ClubPlayer(
+        name: 'Daniyal Shah',
+        initials: 'DS',
+        number: 25,
+        role: 'All-rounder',
+        runs: 228,
+        wickets: 9,
+        average: 32.6,
+        strikeRate: 119.4,
+        bio:
+            'A dependable seam-bowling all-rounder who brings balance to the XI.',
+        fullBio:
+            'Daniyal Shah gives the side balance with his seam bowling and middle-order power. He is a reliable overs option and can finish a game with useful late hitting.',
+        teamId: 'fearless-falcons',
+      ),
+      ClubPlayer(
+        name: 'Bilal Hussain',
+        initials: 'BH',
+        number: 4,
+        role: 'Batter',
+        runs: 198,
+        wickets: 0,
+        average: 28.3,
+        strikeRate: 114.5,
+        bio: 'A composed top-order presence who builds strong partnerships.',
+        fullBio:
+            'Bilal Hussain is a composed batter who values rhythm and structure. He turns small starts into meaningful innings and often anchors the middle overs.',
+        teamId: 'fearless-falcons',
+      ),
+      ClubPlayer(
+        name: 'Hamza Ali',
+        initials: 'HA',
+        number: 41,
+        role: 'Bowler',
+        runs: 38,
+        wickets: 14,
+        average: 11.2,
+        strikeRate: 92.1,
+        bio:
+            'A clever spinner who controls the middle overs and creates wicket-taking chances.',
+        fullBio:
+            'Hamza Ali is a wicket-taking spin option who thrives in the middle overs. He creates pressure with flight and accuracy, and is especially dangerous in tight game states.',
+        teamId: 'fearless-falcons',
+      ),
+      ClubPlayer(
+        name: 'Rayan Ahmed',
+        initials: 'RA',
+        number: 9,
+        role: 'All-rounder',
+        runs: 156,
+        wickets: 8,
+        average: 26.0,
+        strikeRate: 122.8,
+        bio:
+            'A dynamic fielder and energetic all-round option in every phase of the match.',
+        fullBio:
+            'Rayan Ahmed offers energy across the field and a useful all-round skill set. He contributes in batting bursts, bowling spells, and tight fielding situations.',
+        teamId: 'fearless-falcons',
+      ),
+      ClubPlayer(
+        name: 'Omar Farooq',
+        initials: 'OF',
+        number: 22,
+        role: 'Bowler',
+        runs: 23,
+        wickets: 11,
+        average: 8.0,
+        strikeRate: 76.7,
+        bio:
+            'A disciplined bowler who hits his areas and finishes an innings with intent.',
+        fullBio:
+            'Omar Farooq is a disciplined seam bowler who uses smart variations and relentless accuracy. He is a valuable death-overs option and a consistent wicket threat.',
+        teamId: 'fearless-falcons',
+      ),
+      ClubPlayer(
+        name: 'Tariq Mahmood',
+        initials: 'TM',
+        number: 16,
+        role: 'Batter',
+        runs: 143,
+        wickets: 0,
+        average: 23.8,
+        strikeRate: 109.2,
+        bio: 'A technically sound batter who thrives under pressure.',
+        fullBio:
+            'Tariq Mahmood brings solidity and composure to the batting order. He plays under pressure well and anchors innings while keeping the strike rotating.',
+        teamId: 'fearless-falcons',
+      ),
+      ClubPlayer(
+        name: 'Faris Siddiqui',
+        initials: 'FS',
+        number: 30,
+        role: 'Bowler',
+        runs: 17,
+        wickets: 7,
+        average: 8.5,
+        strikeRate: 70.8,
+        bio: 'A young fast bowler with a sharp yorker and a fearless approach.',
+        fullBio:
+            'Faris Siddiqui is an exciting young seamer who thrives on pace and courage. His yorkers and sharp finish create pressure at the business end of innings.',
+        teamId: 'fearless-falcons',
+      ),
+      ClubPlayer(
+        name: 'Kabir Noor',
+        initials: 'KN',
+        number: 3,
+        role: 'All-rounder',
+        runs: 118,
+        wickets: 5,
+        average: 29.5,
+        strikeRate: 127.2,
+        bio: 'A versatile player who adds quick runs and dependable overs.',
+        fullBio:
+            'Kabir Noor brings utility value to the XI with useful all-round performances. He is capable of changing the tempo of an innings and bowling tidy spells when needed.',
+        teamId: 'fearless-falcons',
+      ),
+    ],
+  ),
+];
+
+List<ClubPlayer> get clubPlayers =>
+    clubTeams.expand((team) => team.members).toList(growable: false);
+
+ClubTeam get activeClubTeam {
+  return clubTeams.firstWhere(
+    (team) => team.id == selectedTeamId,
+    orElse: () => clubTeams.first,
+  );
+}
+
+List<ClubPlayer> get activeTeamPlayers => activeClubTeam.members;
+
+class ClubFixture {
+  const ClubFixture({
+    required this.opponent,
+    required this.venue,
+    required this.date,
+    required this.time,
+    required this.competition,
+    required this.isHome,
+    this.homeTeamName = 'Fearless Falcons',
+    this.result,
+    this.falconsScore,
+    this.opponentScore,
+    this.manOfTheMatch,
+  });
+
+  final String opponent;
+  final String venue;
+  final String date;
+  final String time;
+  final String competition;
+  final bool isHome;
+  final String homeTeamName;
+  final String? result;
+  final String? falconsScore;
+  final String? opponentScore;
+  final String? manOfTheMatch;
+
+  bool get isUpcoming => result == null;
+}
+
+class ClubSeries {
+  ClubSeries({
+    required this.id,
+    required this.name,
+    required this.totalMatches,
+    this.matchesPlayed = 0,
+    this.hostTeamId,
+    this.opponentTeamId,
+  });
+
+  final String id;
+  String name;
+  final int totalMatches;
+  int matchesPlayed;
+  String? hostTeamId;
+  String? opponentTeamId;
+}
+
+class LiveMatchSummary {
+  const LiveMatchSummary({
+    required this.title,
+    required this.opponent,
+    required this.homeTeam,
+    required this.battingTeam,
+    required this.bowlingTeam,
+    required this.runs,
+    required this.wickets,
+    required this.balls,
+    required this.overs,
+    required this.venue,
+    required this.date,
+    required this.time,
+    required this.competition,
+    required this.isHome,
+    this.isSecondInnings = false,
+    this.firstInningsRuns,
+    this.targetRuns,
+    this.usesDlsTarget = false,
+    this.scoringState,
+  });
+
+  final String title;
+  final String opponent;
+  final String homeTeam;
+  final String battingTeam;
+  final String bowlingTeam;
+  final int runs;
+  final int wickets;
+  final int balls;
+  final int overs;
+  final String venue;
+  final String date;
+  final String time;
+  final String competition;
+  final bool isHome;
+  final bool isSecondInnings;
+  final int? firstInningsRuns;
+  final int? targetRuns;
+  final bool usesDlsTarget;
+  final Map<String, dynamic>? scoringState;
+
+  String get score => '$runs/$wickets';
+  String get oversText => '${balls ~/ 6}.${balls % 6}';
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'opponent': opponent,
+        'homeTeam': homeTeam,
+        'battingTeam': battingTeam,
+        'bowlingTeam': bowlingTeam,
+        'runs': runs,
+        'wickets': wickets,
+        'balls': balls,
+        'overs': overs,
+        'venue': venue,
+        'date': date,
+        'time': time,
+        'competition': competition,
+        'isHome': isHome,
+        'isSecondInnings': isSecondInnings,
+        'firstInningsRuns': firstInningsRuns,
+        'targetRuns': targetRuns,
+        'usesDlsTarget': usesDlsTarget,
+        'scoringState': scoringState,
+      };
+
+  factory LiveMatchSummary.fromJson(Map<String, dynamic> json) {
+    return LiveMatchSummary(
+      title: json['title'] as String? ?? 'Live match',
+      opponent: json['opponent'] as String? ?? 'Opponent',
+      homeTeam: json['homeTeam'] as String? ?? 'Fearless Falcons',
+      battingTeam: json['battingTeam'] as String? ?? 'Fearless Falcons',
+      bowlingTeam: json['bowlingTeam'] as String? ?? 'Opponent',
+      runs: json['runs'] as int? ?? 0,
+      wickets: json['wickets'] as int? ?? 0,
+      balls: json['balls'] as int? ?? 0,
+      overs: json['overs'] as int? ?? 0,
+      venue: json['venue'] as String? ?? 'Venue to be confirmed',
+      date: json['date'] as String? ?? 'Today',
+      time: json['time'] as String? ?? 'TBC',
+      competition: json['competition'] as String? ?? 'Live match',
+      isHome: json['isHome'] as bool? ?? true,
+      isSecondInnings: json['isSecondInnings'] as bool? ?? false,
+      firstInningsRuns: json['firstInningsRuns'] as int?,
+      targetRuns: json['targetRuns'] as int?,
+      usesDlsTarget: json['usesDlsTarget'] as bool? ?? false,
+      scoringState: json['scoringState'] is Map
+          ? Map<String, dynamic>.from(json['scoringState'] as Map)
+          : null,
+    );
+  }
+}
+
+const upcomingFixtures = [
+  ClubFixture(
+    opponent: 'Riverside Rangers',
+    venue: 'Falcon Ground',
+    date: 'SAT, 07 NOV',
+    time: '10:30 AM',
+    competition: 'Autumn League · Round 6',
+    isHome: true,
+  ),
+  ClubFixture(
+    opponent: 'Hillview Hawks',
+    venue: 'Hillview Oval',
+    date: 'SAT, 14 NOV',
+    time: '11:00 AM',
+    competition: 'Autumn League · Round 7',
+    isHome: false,
+  ),
+  ClubFixture(
+    opponent: 'East End Eagles',
+    venue: 'Falcon Ground',
+    date: 'SAT, 21 NOV',
+    time: '10:30 AM',
+    competition: 'Autumn League · Round 8',
+    isHome: true,
+  ),
+];
+
+const recentFixtures = [
+  ClubFixture(
+    opponent: 'Westfield Warriors',
+    venue: 'Falcon Ground',
+    date: 'SAT, 03 OCT',
+    time: '10:30 AM',
+    competition: 'Autumn League · Round 5',
+    isHome: true,
+    result: 'Won by 14 runs',
+    falconsScore: '162/7',
+    opponentScore: '148/9',
+  ),
+  ClubFixture(
+    opponent: 'Lakeside Lions',
+    venue: 'Lakeside Park',
+    date: 'SAT, 26 SEP',
+    time: '11:00 AM',
+    competition: 'Autumn League · Round 4',
+    isHome: false,
+    result: 'Lost by 3 wickets',
+    falconsScore: '139/8',
+    opponentScore: '140/7',
+  ),
+  ClubFixture(
+    opponent: 'Meadowbrook CC',
+    venue: 'Falcon Ground',
+    date: 'SAT, 19 SEP',
+    time: '10:30 AM',
+    competition: 'Autumn League · Round 3',
+    isHome: true,
+    result: 'Won by 5 wickets',
+    falconsScore: '128/5',
+    opponentScore: '127/10',
+  ),
+  ClubFixture(
+    opponent: 'Northgate Nomads',
+    venue: 'Northgate Fields',
+    date: 'SAT, 12 SEP',
+    time: '11:00 AM',
+    competition: 'Autumn League · Round 2',
+    isHome: false,
+    result: 'Won by 22 runs',
+    falconsScore: '174/6',
+    opponentScore: '152/8',
+  ),
+  ClubFixture(
+    opponent: 'Oakwood Outlaws',
+    venue: 'Falcon Ground',
+    date: 'SAT, 05 SEP',
+    time: '10:30 AM',
+    competition: 'Autumn League · Round 1',
+    isHome: true,
+    result: 'Won by 8 wickets',
+    falconsScore: '121/2',
+    opponentScore: '120/10',
+  ),
+  ClubFixture(
+    opponent: 'Southbank Spartans',
+    venue: 'Southbank Cricket Club',
+    date: 'SAT, 29 AUG',
+    time: '11:00 AM',
+    competition: 'Pre-season friendly',
+    isHome: false,
+    result: 'Lost by 19 runs',
+    falconsScore: '143/9',
+    opponentScore: '162/7',
+  ),
+  ClubFixture(
+    opponent: 'Redbridge Royals',
+    venue: 'Falcon Ground',
+    date: 'SAT, 22 AUG',
+    time: '10:30 AM',
+    competition: 'Pre-season friendly',
+    isHome: true,
+    result: 'Lost by 4 wickets',
+    falconsScore: '136/10',
+    opponentScore: '137/6',
+  ),
+  ClubFixture(
+    opponent: 'Parkside Panthers',
+    venue: 'Parkside Recreation Ground',
+    date: 'SAT, 15 AUG',
+    time: '11:00 AM',
+    competition: 'Pre-season friendly',
+    isHome: false,
+    result: 'Won by 31 runs',
+    falconsScore: '169/5',
+    opponentScore: '138/10',
+  ),
+];
+
+const configuredTournamentNames = <String>[
+  'Autumn League',
+  'Pre-season friendly',
+];
+
+List<ClubFixture> fixturesForTournament(String tournament) {
+  final normalized = tournament.trim();
+  if (normalized.isEmpty) return const <ClubFixture>[];
+
+  final fixtures = <ClubFixture>[...upcomingFixtures, ...recentFixtures];
+  return fixtures
+      .where((fixture) => fixture.competition.startsWith(normalized))
+      .toList(growable: false);
+}
+
+final autumnLeagueResults = recentFixtures
+    .where((fixture) => fixture.competition.startsWith('Autumn League'))
+    .toList(growable: false);
+
+int get autumnLeagueWins => autumnLeagueResults
+    .where((fixture) => fixture.result?.startsWith('Won') ?? false)
+    .length;
+
+class ClubRepository {
+  const ClubRepository();
+
+  List<ClubPlayer> get players => clubPlayers;
+  List<ClubFixture> get upcomingMatches => upcomingFixtures;
+  List<ClubFixture> get recentMatches => recentFixtures;
+
+  List<ClubFixture> getFixturesForTournament(String tournament) =>
+      fixturesForTournament(tournament);
+
+  ClubSummary snapshot() => ClubSummary(
+        players: players,
+        upcomingMatches: upcomingMatches,
+        recentMatches: recentMatches,
+        wins: autumnLeagueWins,
+        matchesPlayed: autumnLeagueResults.length,
+      );
+}
+
+final clubRepository = ClubRepository();
+
+class ClubSummary {
+  const ClubSummary({
+    required this.players,
+    required this.upcomingMatches,
+    required this.recentMatches,
+    required this.wins,
+    required this.matchesPlayed,
+  });
+
+  final List<ClubPlayer> players;
+  final List<ClubFixture> upcomingMatches;
+  final List<ClubFixture> recentMatches;
+  final int wins;
+  final int matchesPlayed;
+
+  double get winRate => matchesPlayed == 0 ? 0 : (wins / matchesPlayed) * 100;
+}
