@@ -56,7 +56,6 @@ class _FearlessFalconsAppState extends State<FearlessFalconsApp> {
   AppAppearance _appearance = const AppAppearance();
   TeamConfiguration? _teamConfiguration;
   bool _teamSetupSkipped = false;
-  double _startupProgress = 0;
   String _startupStatus = 'Waking up the clubhouse...';
   String? _startupError;
   bool _startupComplete = false;
@@ -70,7 +69,7 @@ class _FearlessFalconsAppState extends State<FearlessFalconsApp> {
 
   Future<void> _initializeApp() async {
     try {
-      _setStartupProgress(0.18, 'Loading your saved preferences...');
+      _setStartupStatus('Loading your saved preferences...');
       final preferences = await SharedPreferences.getInstance();
 
       final rawAppearance = preferences.getString(_appearanceStorageKey);
@@ -82,7 +81,7 @@ class _FearlessFalconsAppState extends State<FearlessFalconsApp> {
         _appearance = AppAppearance.fromJson(decodedAppearance);
       }
 
-      _setStartupProgress(0.42, 'Restoring your team...');
+      _setStartupStatus('Restoring your team...');
       _teamSetupSkipped =
           preferences.getBool(_teamSetupSkippedStorageKey) ?? false;
       final rawConfiguration =
@@ -102,13 +101,17 @@ class _FearlessFalconsAppState extends State<FearlessFalconsApp> {
         _preparePendingTeam();
       }
 
-      _setStartupProgress(0.68, 'Preparing match-day tools...');
-      _localDatabase = widget.localDatabase ??
-          await LocalJsonDatabase.open();
-      await AppConfig.initializeSupabase();
+      _setStartupStatus('Preparing match-day tools...');
+      final databaseFuture = widget.localDatabase == null
+          ? LocalJsonDatabase.open()
+          : Future<LocalJsonDatabase>.value(widget.localDatabase);
+      await Future.wait<void>([
+        databaseFuture.then<void>((_) {}),
+        AppConfig.initializeSupabase(),
+      ]);
+      _localDatabase = await databaseFuture;
 
-      _setStartupProgress(1, 'Your clubhouse is ready');
-      await Future<void>.delayed(const Duration(milliseconds: 450));
+      _setStartupStatus('Your clubhouse is ready');
       if (mounted) setState(() => _startupComplete = true);
     } catch (error) {
       if (mounted) {
@@ -117,12 +120,9 @@ class _FearlessFalconsAppState extends State<FearlessFalconsApp> {
     }
   }
 
-  void _setStartupProgress(double progress, String status) {
+  void _setStartupStatus(String status) {
     if (!mounted) return;
-    setState(() {
-      _startupProgress = progress;
-      _startupStatus = status;
-    });
+    setState(() => _startupStatus = status);
   }
 
   Future<void> _updateAppearance(AppAppearance appearance) async {
@@ -153,8 +153,8 @@ class _FearlessFalconsAppState extends State<FearlessFalconsApp> {
   Future<void> _skipTeamSetup() async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.setBool(_teamSetupSkippedStorageKey, true);
-    await preferences.setInt('selected_tab_index', 3);
-    await preferences.setInt('selected_tab_layout_version', 2);
+    await preferences.setInt('selected_tab_index', 4);
+    await preferences.setInt('selected_tab_layout_version', 3);
     _preparePendingTeam();
     if (mounted) setState(() => _teamSetupSkipped = true);
   }
@@ -234,7 +234,6 @@ class _FearlessFalconsAppState extends State<FearlessFalconsApp> {
       },
       home: !_startupComplete
           ? SplashScreen(
-              progress: _startupProgress,
               status: _startupStatus,
               error: _startupError,
               onRetry: _startupError == null
@@ -242,7 +241,6 @@ class _FearlessFalconsAppState extends State<FearlessFalconsApp> {
                   : () {
                       setState(() {
                         _startupError = null;
-                        _startupProgress = 0;
                         _startupStatus = 'Trying again...';
                       });
                       _initializeApp();
@@ -294,9 +292,10 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
   static const String _selectedTabStorageKey = 'selected_tab_index';
   static const String _selectedTabLayoutVersionKey =
       'selected_tab_layout_version';
-  static const int _selectedTabLayoutVersion = 2;
+  static const int _selectedTabLayoutVersion = 3;
 
   int _selectedIndex = 0;
+  final Set<int> _visitedTabs = {0};
   LiveMatchSummary? _liveMatch;
   final List<ClubFixture> _addedFixtures = <ClubFixture>[];
   final List<ClubFixture> _matchResults = <ClubFixture>[];
@@ -314,7 +313,10 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.startAtScoring) _selectedIndex = 3;
+    if (widget.startAtScoring) {
+      _selectedIndex = 4;
+      _visitedTabs.add(4);
+    }
     _restoreLiveMatch(restoreSelectedTab: !widget.startAtScoring);
   }
 
@@ -371,14 +373,16 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
       final savedTab = prefs.getInt(_selectedTabStorageKey);
       if (savedTab != null) {
         final layoutVersion = prefs.getInt(_selectedTabLayoutVersionKey) ?? 1;
-        restoredTab = layoutVersion < _selectedTabLayoutVersion
-            ? switch (savedTab) {
-                3 => 1,
-                4 => 3,
-                _ => savedTab,
-              }
-            : savedTab;
-        if (restoredTab < 0 || restoredTab >= 4) restoredTab = null;
+        restoredTab = switch (layoutVersion) {
+          < 2 => switch (savedTab) {
+              3 => 1,
+              4 => 3,
+              _ => savedTab,
+            },
+          2 => savedTab == 3 ? 4 : savedTab,
+          _ => savedTab,
+        };
+        if (restoredTab < 0 || restoredTab >= 5) restoredTab = null;
         if (layoutVersion < _selectedTabLayoutVersion) {
           await prefs.setInt(_selectedTabStorageKey, restoredTab ?? 0);
           await prefs.setInt(
@@ -408,7 +412,10 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
         ..clear()
         ..addAll(restoredResults);
       _latestResult = _matchResults.firstOrNull;
-      if (restoredTab != null) _selectedIndex = restoredTab;
+      if (restoredTab != null) {
+        _selectedIndex = restoredTab;
+        _visitedTabs.add(restoredTab);
+      }
     });
   }
 
@@ -436,6 +443,7 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
       (label: 'Home', icon: Icons.space_dashboard_rounded),
       (label: 'Teams', icon: Icons.groups_2_rounded),
       (label: 'Matches', icon: Icons.calendar_month_rounded),
+      (label: 'Stats', icon: Icons.query_stats_rounded),
       (label: 'Score', icon: Icons.sports_cricket_rounded),
     ];
     return PopScope<Object?>(
@@ -448,34 +456,36 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
         appBar: AppBar(
           automaticallyImplyLeading: false,
           leadingWidth: 60,
-          leading: _selectedIndex == 0
-              ? IconButton(
-                  tooltip: 'Open club menu',
-                  onPressed: () {
-                    final scaffold = _scaffoldKey.currentState;
-                    if (scaffold == null) return;
-                    if (scaffold.isDrawerOpen) {
-                      scaffold.closeDrawer();
-                    } else {
-                      scaffold.openDrawer();
-                    }
-                  },
-                  icon: ClubTeamLogo(
+          leading: IconButton(
+            tooltip: 'Open club menu',
+            onPressed: () {
+              final scaffold = _scaffoldKey.currentState;
+              if (scaffold == null) return;
+              if (scaffold.isDrawerOpen) {
+                scaffold.closeDrawer();
+              } else {
+                scaffold.openDrawer();
+              }
+            },
+            icon: _selectedIndex == 0
+                ? ClubTeamLogo(
                     key: const ValueKey('home-team-icon'),
                     name: activeClubTeam.name,
                     logoUrl: activeClubTeam.logoUrl,
                     size: 36,
-                  ),
-                )
-              : IconButton(
-                  tooltip: 'Back to Home',
-                  onPressed: () => _selectTab(0),
-                  icon: const Icon(Icons.arrow_back_rounded),
-                ),
+                  )
+                : const Icon(Icons.menu_rounded),
+          ),
           title: Text(
             _selectedIndex == 0
                 ? activeClubTeam.name
-                : const ['Home', 'Teams', 'Matches', 'Score'][_selectedIndex],
+                : const [
+                    'Home',
+                    'Teams',
+                    'Matches',
+                    'Stats',
+                    'Score'
+                  ][_selectedIndex],
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
           ),
           actions: _selectedIndex == 0
@@ -526,7 +536,7 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
                     icon: const Icon(Icons.add_circle_outline_rounded),
                   ),
                 ]
-              : _selectedIndex == 3
+              : _selectedIndex == 4
                   ? _scoringAppBarActions
                   : const [],
         ),
@@ -552,8 +562,8 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  child: ListView(
+                    padding: EdgeInsets.zero,
                     children: [
                       Container(
                         margin: const EdgeInsets.fromLTRB(16, 16, 16, 20),
@@ -639,6 +649,7 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
                       _buildDrawerItem(
                         icon: Icons.insights_rounded,
                         label: 'Stats',
+                        selected: _selectedIndex == 3,
                         onTap: () {
                           Navigator.of(context).pop();
                           _openStats();
@@ -663,13 +674,12 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
                       _buildDrawerItem(
                         icon: Icons.sports_cricket_rounded,
                         label: 'Start a match',
-                        selected: _selectedIndex == 3,
+                        selected: _selectedIndex == 4,
                         onTap: () {
                           Navigator.of(context).pop();
                           _startQuickMatch();
                         },
                       ),
-                      const Spacer(),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
                         child: Text(
@@ -699,61 +709,76 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
           ),
         ),
         body: SafeArea(
-          bottom: false,
           child: IndexedStack(
             index: _selectedIndex,
             children: [
-              HomeScreen(
-                onNavigate: _selectTab,
-                onOpenStats: _openStats,
-                onContinueScoring: _continueScoring,
-                onStartScoring: _startScoringFromFixture,
-                onStartQuickMatch: _startQuickMatch,
-                onViewResult: _openResultDetails,
-                nextFixture: _nextFixture,
-                liveMatch: _liveMatch,
-                latestResult: _latestResult,
-                recentMatches: [..._matchResults, ...recentFixtures],
-              ),
-              SquadScreen(
-                key: ValueKey(_teamRevision),
-                onTeamSelected: (_) => _refreshTeams(),
-                onOpenStats: _openStats,
-                onTeamUpdated: widget.onTeamUpdated,
-              ),
-              FixturesScreen(
-                upcoming: [
-                  ..._addedFixtures,
-                  ...upcomingFixtures.where(
-                    (fixture) => !_completedFixtureKeys.contains(
-                      _fixtureKey(fixture),
+              if (_visitedTabs.contains(0))
+                HomeScreen(
+                  onNavigate: _selectTab,
+                  onOpenStats: _openStats,
+                  onContinueScoring: _continueScoring,
+                  onStartScoring: _startScoringFromFixture,
+                  onStartQuickMatch: _startQuickMatch,
+                  onViewResult: _openResultDetails,
+                  nextFixture: _nextFixture,
+                  liveMatch: _liveMatch,
+                  latestResult: _latestResult,
+                  recentMatches: [..._matchResults, ...recentFixtures],
+                )
+              else
+                const SizedBox.shrink(),
+              if (_visitedTabs.contains(1))
+                SquadScreen(
+                  key: ValueKey(_teamRevision),
+                  onTeamSelected: (_) => _refreshTeams(),
+                  onOpenStats: _openStats,
+                  onTeamUpdated: widget.onTeamUpdated,
+                )
+              else
+                const SizedBox.shrink(),
+              if (_visitedTabs.contains(2))
+                FixturesScreen(
+                  upcoming: [
+                    ..._addedFixtures,
+                    ...upcomingFixtures.where(
+                      (fixture) => !_completedFixtureKeys.contains(
+                        _fixtureKey(fixture),
+                      ),
                     ),
-                  ),
-                ],
-                results: [..._matchResults, ...recentFixtures],
-                liveMatch: _liveMatch,
-                onCreateFixture: _addFixture,
-                series: _series,
-                onCreateSeries: _addSeries,
-                onSelectSeries: _selectSeries,
-                onStartScoring: _startScoringFromFixture,
-                onViewResult: _openResultDetails,
-              ),
-              ScoringScreen(
-                fixtureToScore: _fixtureToScore,
-                seriesToSetup: _seriesToSetup,
-                seriesSetupRequest: _seriesSetupRequest,
-                liveMatch: _liveMatch,
-                quickMatchRequest: _quickMatchRequest,
-                onProgressChanged: _updateLiveMatch,
-                onMatchCompleted: _completeMatch,
-                onViewAllMatches: () => _selectTab(2),
-                onVisitorTeamChanged: _refreshTeams,
-                hostTeamId: selectedTeamId,
-                teamSetupPending: widget.startAtScoring,
-                onHostTeamConfigured: widget.onHostTeamConfigured,
-                onAppBarActionsChanged: _updateScoringAppBarActions,
-              ),
+                  ],
+                  results: [..._matchResults, ...recentFixtures],
+                  liveMatch: _liveMatch,
+                  onCreateFixture: _addFixture,
+                  series: _series,
+                  onCreateSeries: _addSeries,
+                  onSelectSeries: _selectSeries,
+                  onStartScoring: _startScoringFromFixture,
+                  onViewResult: _openResultDetails,
+                )
+              else
+                const SizedBox.shrink(),
+              if (_visitedTabs.contains(3))
+                const StatsScreen()
+              else
+                const SizedBox.shrink(),
+              if (_visitedTabs.contains(4))
+                ScoringScreen(
+                  fixtureToScore: _fixtureToScore,
+                  seriesToSetup: _seriesToSetup,
+                  seriesSetupRequest: _seriesSetupRequest,
+                  liveMatch: _liveMatch,
+                  quickMatchRequest: _quickMatchRequest,
+                  onProgressChanged: _updateLiveMatch,
+                  onMatchCompleted: _completeMatch,
+                  onViewAllMatches: () => _selectTab(2),
+                  onVisitorTeamChanged: _refreshTeams,
+                  hostTeamId: selectedTeamId,
+                  teamSetupPending: widget.startAtScoring,
+                  onHostTeamConfigured: widget.onHostTeamConfigured,
+                  onAppBarActionsChanged: _updateScoringAppBarActions,
+                )
+              else
+                const SizedBox.shrink(),
             ],
           ),
         ),
@@ -859,6 +884,7 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
     setState(() {
       _teamRevision++;
       _selectedIndex = 1;
+      _visitedTabs.add(1);
     });
     _persistSelectedTab(1);
   }
@@ -876,6 +902,7 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
     setState(() {
       _series.insert(0, series);
       _selectedIndex = 2;
+      _visitedTabs.add(2);
     });
     _persistSelectedTab(2);
   }
@@ -892,13 +919,7 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
   }
 
   Future<void> _openStats() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => const Scaffold(
-          body: SafeArea(child: StatsScreen()),
-        ),
-      ),
-    );
+    _selectTab(3);
   }
 
   Future<void> _openResultDetails(ClubFixture fixture) async {
@@ -910,7 +931,10 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
   }
 
   void _selectTab(int index) {
-    setState(() => _selectedIndex = index);
+    setState(() {
+      _selectedIndex = index;
+      _visitedTabs.add(index);
+    });
     _persistSelectedTab(index);
   }
 
@@ -925,9 +949,10 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
 
   void _continueScoring() {
     setState(() {
-      _selectedIndex = 3;
+      _selectedIndex = 4;
+      _visitedTabs.add(4);
     });
-    _persistSelectedTab(3);
+    _persistSelectedTab(4);
   }
 
   void _startQuickMatch() {
@@ -948,9 +973,10 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
       _fixtureToScore = null;
       _seriesToSetup = null;
       _quickMatchRequest++;
-      _selectedIndex = 3;
+      _selectedIndex = 4;
+      _visitedTabs.add(4);
     });
-    _persistSelectedTab(3);
+    _persistSelectedTab(4);
   }
 
   void _updateLiveMatch(LiveMatchSummary? match) {
@@ -991,9 +1017,10 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
       _seriesToSetup = series;
       _seriesSetupRequest++;
       _fixtureToScore = null;
-      _selectedIndex = 3;
+      _selectedIndex = 4;
+      _visitedTabs.add(4);
     });
-    _persistSelectedTab(3);
+    _persistSelectedTab(4);
   }
 
   void _startScoringFromFixture(ClubFixture fixture) {
@@ -1010,7 +1037,7 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
           );
         return;
       }
-      _selectTab(3);
+      _selectTab(4);
       return;
     }
     final visitorName = fixture.opponent.trim();
@@ -1028,9 +1055,10 @@ class _ClubShellState extends State<ClubShell> with WidgetsBindingObserver {
       _teamRevision++;
       _fixtureToScore = fixture;
       _seriesToSetup = null;
-      _selectedIndex = 3;
+      _selectedIndex = 4;
+      _visitedTabs.add(4);
     });
-    _persistSelectedTab(3);
+    _persistSelectedTab(4);
   }
 
   Future<void> _completeMatch(ClubFixture fixture) async {

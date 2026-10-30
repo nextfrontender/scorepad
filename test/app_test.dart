@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fearless_falcons/club_data.dart';
@@ -154,6 +155,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('MATCH SCORECARD'), findsOneWidget);
+    expect(find.byTooltip('Download match result PDF'), findsOneWidget);
+    expect(find.text('MATCH DETAILS'), findsOneWidget);
+    expect(find.text('PLAYER OF THE MATCH'), findsOneWidget);
+    expect(find.text('Mira Khan'), findsOneWidget);
+    expect(find.text('City Oval'), findsOneWidget);
+    expect(find.text('SAT, 11 OCT · 10:30 AM'), findsOneWidget);
+    await tester.drag(
+      find.byType(CustomScrollView),
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('INNINGS SCORES'), findsOneWidget);
     expect(find.text('Harbor Hawks · 1st innings'), findsOneWidget);
     await tester.drag(
@@ -169,11 +181,48 @@ void main() {
       const Offset(0, -500),
     );
     await tester.pumpAndSettle();
-    expect(find.text('PLAYER OF THE MATCH'), findsOneWidget);
-    expect(find.text('Mira Khan'), findsOneWidget);
-    expect(find.text('MATCH DETAILS'), findsOneWidget);
-    expect(find.text('City Oval'), findsOneWidget);
-    expect(find.text('Autumn League · Final'), findsOneWidget);
+  });
+
+  testWidgets('PDF action shares the result file without opening print', (
+    tester,
+  ) async {
+    const printingChannel = MethodChannel('net.nfet.printing');
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(printingChannel, (call) async {
+      calls.add(call);
+      return 1;
+    });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(printingChannel, null),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MatchResultScreen(
+          fixture: ClubFixture(
+            opponent: 'Riverside Rangers',
+            venue: 'City Oval',
+            date: '28 OCT 2026',
+            time: '10:30 AM',
+            competition: 'Friendly',
+            isHome: true,
+            result: 'Won by 5 runs',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Download match result PDF'));
+    await tester.pumpAndSettle();
+
+    expect(calls.map((call) => call.method), ['sharePdf']);
+    expect(calls.single.arguments['name'], contains('.pdf'));
+    expect(
+      List<int>.from((calls.single.arguments['doc'] as List<int>).take(4)),
+      [37, 80, 68, 70],
+    );
   });
 
   testWidgets('home quick match opens the first setup step', (tester) async {
@@ -201,8 +250,7 @@ void main() {
     expect(find.byTooltip('Search'), findsNothing);
     expect(find.byTooltip('Quick actions'), findsNothing);
 
-    await tester.tap(find.byTooltip('Back to Home'));
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Home');
     expect(find.byTooltip('Search'), findsOneWidget);
     expect(find.byTooltip('Quick actions'), findsOneWidget);
   });
@@ -365,12 +413,11 @@ void main() {
       find.byKey(const ValueKey('startup-splash-artwork')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('startup-progress-bar')), findsOneWidget);
+    expect(find.byKey(const ValueKey('startup-animated-logo')), findsOneWidget);
+    expect(find.byKey(const ValueKey('startup-progress-bar')), findsNothing);
+    expect(find.textContaining('%'), findsNothing);
     expect(find.textContaining('Developed by AR-Rony'), findsOneWidget);
-    await tester.pumpAndSettle();
-
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
+    await pumpUntilSplashIsDismissed(tester);
     expect(find.text('Set up your team'), findsOneWidget);
     expect(find.text('STEP 1 OF 2'), findsOneWidget);
     expect(
@@ -506,11 +553,7 @@ void main() {
   ) async {
     await pumpAppThroughSplash(tester);
 
-    final statsNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Stats',
-    );
-    await tester.tap(statsNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Stats');
 
     final preferences = await SharedPreferences.getInstance();
     await preferences.reload();
@@ -541,16 +584,12 @@ void main() {
     await tester.pumpAndSettle();
     await pumpAppThroughSplash(tester);
 
-    expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        3);
+    expect(find.byType(NavigationBar), findsNothing);
     expect(find.text('Run makers'), findsOneWidget);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        3);
+    expect(find.byType(NavigationBar), findsNothing);
   });
 
   testWidgets('over display counts six legal balls before rolling over', (
@@ -790,11 +829,7 @@ void main() {
   testWidgets('score screen all-matches button opens matches', (tester) async {
     await pumpAppThroughSplash(tester);
 
-    final scoreNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Score',
-    );
-    await tester.tap(scoreNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Score');
 
     final viewAllMatches = find.byTooltip('View all matches');
     expect(viewAllMatches, findsOneWidget);
@@ -809,11 +844,7 @@ void main() {
   ) async {
     await pumpAppThroughSplash(tester);
 
-    final scoreNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Score',
-    );
-    await tester.tap(scoreNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Score');
     await tester.tap(find.text('Series'));
     await tester.pumpAndSettle();
 
@@ -844,11 +875,7 @@ void main() {
 
     await pumpAppThroughSplash(tester);
 
-    final fixturesNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Matches',
-    );
-    await tester.tap(fixturesNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Matches');
     await tester.tap(find.text('Add series'));
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -903,11 +930,7 @@ void main() {
       contains('Lions Batter'),
     );
 
-    final teamsNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Teams',
-    );
-    await tester.tap(teamsNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Teams');
     await tester.ensureVisible(find.text('City Lions').first);
     await tester.tap(find.text('City Lions').first);
     await tester.pumpAndSettle();
@@ -925,11 +948,7 @@ void main() {
 
     await pumpAppThroughSplash(tester);
 
-    final fixturesNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Matches',
-    );
-    await tester.tap(fixturesNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Matches');
     await tester.tap(find.text('Riverside Rangers').first);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Start scoring from fixture'));
@@ -1040,11 +1059,7 @@ void main() {
   ) async {
     await pumpAppThroughSplash(tester);
 
-    final teamsNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Teams',
-    );
-    await tester.tap(teamsNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Teams');
     expect(find.text('Teams').first, findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'Zain');
@@ -1062,21 +1077,13 @@ void main() {
   ) async {
     await pumpAppThroughSplash(tester);
 
-    final fixturesNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Matches',
-    );
-    await tester.tap(fixturesNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Matches');
     expect(find.text('Riverside Rangers'), findsOneWidget);
     await tester.tap(find.text('Results'));
     await tester.pumpAndSettle();
     expect(find.text('Westfield Warriors'), findsOneWidget);
 
-    final statsNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Stats',
-    );
-    await tester.tap(statsNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Stats');
     expect(find.text('Run makers'), findsOneWidget);
     await tester.tap(find.text('Bowling'));
     await tester.pumpAndSettle();
@@ -1101,11 +1108,7 @@ void main() {
 
     await pumpAppThroughSplash(tester);
 
-    final scoreNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Score',
-    );
-    await tester.tap(scoreNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Score');
     await tester.tap(find.byTooltip('Add visitor team'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).last, 'Practice Lions');
@@ -1135,11 +1138,7 @@ void main() {
     );
 
     await pumpAppThroughSplash(tester);
-    final scoreNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Score',
-    );
-    await tester.tap(scoreNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Score');
 
     await tester.tap(find.byTooltip('Add visitor team'));
     await tester.pumpAndSettle();
@@ -1213,11 +1212,7 @@ void main() {
 
     await pumpAppThroughSplash(tester);
 
-    final fixturesNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Matches',
-    );
-    await tester.tap(fixturesNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Matches');
     await tester.tap(find.text('Riverside Rangers').first);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Start scoring from fixture'));
@@ -1263,11 +1258,7 @@ void main() {
     final activeBatter =
         tester.widget<Text>(find.textContaining('*').first).data!;
 
-    final homeNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Home',
-    );
-    await tester.tap(homeNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Home');
     await tester.tap(find.text('Continue scoring'));
     await tester.pumpAndSettle();
 
@@ -1348,11 +1339,7 @@ void main() {
 
     await pumpAppThroughSplash(tester);
 
-    final fixturesNav2 = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Matches',
-    );
-    await tester.tap(fixturesNav2);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Matches');
     await tester.tap(find.text('Riverside Rangers').first);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Start scoring from fixture'));
@@ -1404,11 +1391,7 @@ void main() {
     await tester.tap(find.text('Start scoring'));
     await tester.pumpAndSettle();
 
-    final homeNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Home',
-    );
-    await tester.tap(homeNav);
-    await tester.pumpAndSettle();
+    await tapClubSection(tester, 'Home');
     expect(find.text('LIVE NOW'), findsOneWidget);
     expect(find.text('Continue scoring'), findsOneWidget);
     expect(find.text('Start quick match'), findsNothing);

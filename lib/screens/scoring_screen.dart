@@ -149,6 +149,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
     _refreshSelections();
     _loadFixture(widget.fixtureToScore);
     if (widget.seriesToSetup != null) _loadSeries(widget.seriesToSetup!);
+    if (widget.quickMatchRequest > 0) _prepareQuickMatch();
   }
 
   @override

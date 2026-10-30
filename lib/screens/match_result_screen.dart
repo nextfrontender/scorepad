@@ -47,7 +47,7 @@ class MatchResultScreen extends StatelessWidget {
               ),
               actions: [
                 IconButton(
-                  tooltip: 'Export match result PDF',
+                  tooltip: 'Download match result PDF',
                   onPressed: () => _exportPdf(context),
                   icon: const Icon(Icons.picture_as_pdf_rounded),
                 ),
@@ -72,6 +72,14 @@ class MatchResultScreen extends StatelessWidget {
                     resultColor: resultColor,
                   ),
                   const SizedBox(height: 18),
+                  if (fixture.manOfTheMatch?.trim().isNotEmpty == true) ...[
+                    _PlayerOfTheMatch(name: fixture.manOfTheMatch!.trim()),
+                    const SizedBox(height: 18),
+                  ],
+                  const ClubSectionHeading(title: 'MATCH DETAILS'),
+                  const SizedBox(height: 10),
+                  _MatchInformation(fixture: fixture),
+                  const SizedBox(height: 18),
                   const ClubSectionHeading(title: 'INNINGS SCORES'),
                   const SizedBox(height: 10),
                   if (fixture.inningsScorecards.isEmpty)
@@ -92,14 +100,6 @@ class MatchResultScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (fixture.manOfTheMatch?.trim().isNotEmpty == true) ...[
-                    const SizedBox(height: 8),
-                    _PlayerOfTheMatch(name: fixture.manOfTheMatch!.trim()),
-                  ],
-                  const SizedBox(height: 18),
-                  const ClubSectionHeading(title: 'MATCH DETAILS'),
-                  const SizedBox(height: 10),
-                  _MatchInformation(fixture: fixture),
                 ]),
               ),
             ),
@@ -112,9 +112,23 @@ class MatchResultScreen extends StatelessWidget {
   Future<void> _exportPdf(BuildContext context) async {
     try {
       final bytes = await MatchResultPdf.build(fixture);
-      await Printing.layoutPdf(
-        name: 'match-result.pdf',
-        onLayout: (_) async => bytes,
+      final fileNamePart = fixture.opponent
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-|-$'), '');
+      final datePart = fixture.date
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-|-$'), '');
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename: '${[
+          'match-result',
+          if (fileNamePart.isNotEmpty) fileNamePart,
+          if (datePart.isNotEmpty) datePart,
+        ].join('-')}.pdf',
+        subject: '${fixture.homeTeamName} vs ${fixture.opponent} match result',
+        body: fixture.result,
       );
     } catch (error) {
       if (!context.mounted) return;

@@ -1,20 +1,43 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../club_theme.dart';
 
-class SplashScreen extends StatelessWidget {
+class SplashScreen extends StatefulWidget {
   const SplashScreen({
     super.key,
-    required this.progress,
     required this.status,
     this.error,
     this.onRetry,
   });
 
-  final double progress;
   final String status;
   final String? error;
   final VoidCallback? onRetry;
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _wobbleController;
+
+  @override
+  void initState() {
+    super.initState();
+    _wobbleController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 720),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _wobbleController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,69 +72,84 @@ class SplashScreen extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      TweenAnimationBuilder<double>(
-                        tween: Tween<double>(
-                          begin: 0,
-                          end: progress.clamp(0, 1).toDouble(),
-                        ),
-                        duration: const Duration(milliseconds: 350),
-                        curve: Curves.easeInOut,
-                        builder: (context, animatedProgress, child) {
-                          final animatedPercent =
-                              (animatedProgress * 100).round();
-                          return Column(
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      error == null
-                                          ? status
-                                          : 'Could not start the app',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  if (error == null)
-                                    Text(
-                                      '$animatedPercent%',
-                                      key: const ValueKey(
-                                        'startup-progress-percent',
-                                      ),
-                                      style: const TextStyle(
-                                        color: Color(0xFF8BE34F),
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 9),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: LinearProgressIndicator(
-                                  key: const ValueKey('startup-progress-bar'),
-                                  value:
-                                      error == null ? animatedProgress : null,
-                                  minHeight: 8,
-                                  backgroundColor:
-                                      Colors.white.withValues(alpha: 0.22),
-                                  valueColor:
-                                      const AlwaysStoppedAnimation<Color>(
-                                    Color(0xFF70D33F),
-                                  ),
-                                ),
+                      AnimatedBuilder(
+                        animation: _wobbleController,
+                        child: Container(
+                          key: const ValueKey('startup-animated-logo'),
+                          width: 76,
+                          height: 76,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              width: 2,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: ClubColors.ink.withValues(alpha: 0.25),
+                                blurRadius: 18,
+                                offset: const Offset(0, 8),
                               ),
                             ],
+                          ),
+                          child: Image.asset(
+                            'assets/images/fearless_falcons_app_icon.jpg',
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        builder: (context, child) {
+                          final phase = _wobbleController.value * math.pi;
+                          return Transform.rotate(
+                            angle: math.sin(phase) * 0.09,
+                            child: Transform.scale(
+                              scale: 1 + math.sin(phase).abs() * 0.025,
+                              child: child,
+                            ),
                           );
                         },
                       ),
-                      if (error != null) ...[
-                        const SizedBox(height: 10),
+                      const SizedBox(height: 15),
+                      if (widget.error == null)
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor:
+                                    AlwaysStoppedAnimation<Color>(Colors.white),
+                              ),
+                            ),
+                            const SizedBox(width: 11),
+                            Flexible(
+                              child: Text(
+                                widget.status,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        const Text(
+                          'Could not start the app',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
                         Text(
-                          error!,
+                          widget.error!,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: Colors.white,
@@ -120,7 +158,7 @@ class SplashScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         FilledButton(
-                          onPressed: onRetry,
+                          onPressed: widget.onRetry,
                           child: const Text('Try again'),
                         ),
                       ],
