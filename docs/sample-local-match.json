@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-10-28T14:00:00Z",
+  "collections": {
+    "matches": {
+      "active": {
+        "id": "active",
+        "collection": "matches",
+        "createdAt": "2026-10-28T13:00:00Z",
+        "updatedAt": "2026-10-28T14:00:00Z",
+        "version": 4,
+        "deleted": false,
+        "syncStatus": "pending",
+        "data": {
+          "mode": "guest",
+          "title": "Friendly Match",
+          "homeTeam": "Falcons",
+          "opponent": "Riverside Rangers",
+          "status": "live",
+          "runs": 42,
+          "wickets": 2,
+          "balls": 36,
+          "scoringState": {
+            "striker": "Player One",
+            "nonStriker": "Player Two",
+            "eventLog": ["1", "4", "0", "W"]
+          }
+        }
+      }
+    }
+  },
+  "outbox": [
+    {
+      "id": "matches:active",
+      "collection": "matches",
+      "entityId": "active",
+      "operation": "upsert",
+      "version": 4,
+      "payload": {
+        "id": "active",
+        "collection": "matches",
+        "createdAt": "2026-10-28T13:00:00Z",
+        "updatedAt": "2026-10-28T14:00:00Z",
+        "version": 4,
+        "deleted": false,
+        "syncStatus": "pending",
+        "data": {
+          "mode": "guest",
+          "title": "Friendly Match",
+          "status": "live",
+          "runs": 42
+        }
+      },
+      "status": "pending",
+      "attempts": 0
+    }
+  ]
+}

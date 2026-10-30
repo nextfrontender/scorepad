@@ -280,6 +280,7 @@ class ClubFixture {
     this.falconsScore,
     this.opponentScore,
     this.manOfTheMatch,
+    this.inningsScorecards = const [],
   });
 
   final String opponent;
@@ -293,8 +294,183 @@ class ClubFixture {
   final String? falconsScore;
   final String? opponentScore;
   final String? manOfTheMatch;
+  final List<MatchInningsScorecard> inningsScorecards;
 
   bool get isUpcoming => result == null;
+
+  factory ClubFixture.fromJson(Map<String, dynamic> json) => ClubFixture(
+        opponent: json['opponent'] as String? ?? 'Opponent',
+        venue: json['venue'] as String? ?? '',
+        date: json['date'] as String? ?? '',
+        time: json['time'] as String? ?? '',
+        competition: json['competition'] as String? ?? 'Friendly',
+        isHome: json['isHome'] as bool? ?? true,
+        homeTeamName: json['homeTeamName'] as String? ?? 'Fearless Falcons',
+        result: json['result'] as String?,
+        falconsScore: json['falconsScore'] as String?,
+        opponentScore: json['opponentScore'] as String?,
+        manOfTheMatch: json['manOfTheMatch'] as String?,
+        inningsScorecards: (json['inningsScorecards'] as List<dynamic>? ?? [])
+            .map(
+              (scorecard) => MatchInningsScorecard.fromJson(
+                Map<String, dynamic>.from(scorecard as Map),
+              ),
+            )
+            .toList(growable: false),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'opponent': opponent,
+        'venue': venue,
+        'date': date,
+        'time': time,
+        'competition': competition,
+        'isHome': isHome,
+        'homeTeamName': homeTeamName,
+        'result': result,
+        'falconsScore': falconsScore,
+        'opponentScore': opponentScore,
+        'manOfTheMatch': manOfTheMatch,
+        'inningsScorecards':
+            inningsScorecards.map((scorecard) => scorecard.toJson()).toList(),
+      };
+}
+
+class MatchInningsScorecard {
+  const MatchInningsScorecard({
+    required this.battingTeam,
+    required this.bowlingTeam,
+    required this.runs,
+    required this.wickets,
+    required this.balls,
+    required this.oversLimit,
+    required this.extras,
+    required this.batters,
+    required this.bowlers,
+  });
+
+  final String battingTeam;
+  final String bowlingTeam;
+  final int runs;
+  final int wickets;
+  final int balls;
+  final int oversLimit;
+  final int extras;
+  final List<MatchBatterScore> batters;
+  final List<MatchBowlerScore> bowlers;
+
+  String get overs => '${balls ~/ 6}.${balls % 6}';
+
+  factory MatchInningsScorecard.fromJson(Map<String, dynamic> json) =>
+      MatchInningsScorecard(
+        battingTeam: json['battingTeam'] as String? ?? '',
+        bowlingTeam: json['bowlingTeam'] as String? ?? '',
+        runs: json['runs'] as int? ?? 0,
+        wickets: json['wickets'] as int? ?? 0,
+        balls: json['balls'] as int? ?? 0,
+        oversLimit: json['oversLimit'] as int? ?? 0,
+        extras: json['extras'] as int? ?? 0,
+        batters: (json['batters'] as List<dynamic>? ?? [])
+            .map(
+              (batter) => MatchBatterScore.fromJson(
+                Map<String, dynamic>.from(batter as Map),
+              ),
+            )
+            .toList(growable: false),
+        bowlers: (json['bowlers'] as List<dynamic>? ?? [])
+            .map(
+              (bowler) => MatchBowlerScore.fromJson(
+                Map<String, dynamic>.from(bowler as Map),
+              ),
+            )
+            .toList(growable: false),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'battingTeam': battingTeam,
+        'bowlingTeam': bowlingTeam,
+        'runs': runs,
+        'wickets': wickets,
+        'balls': balls,
+        'oversLimit': oversLimit,
+        'extras': extras,
+        'batters': batters.map((batter) => batter.toJson()).toList(),
+        'bowlers': bowlers.map((bowler) => bowler.toJson()).toList(),
+      };
+}
+
+class MatchBatterScore {
+  const MatchBatterScore({
+    required this.name,
+    required this.runs,
+    required this.balls,
+    required this.fours,
+    required this.sixes,
+    required this.strikeRate,
+    required this.status,
+  });
+
+  final String name;
+  final int runs;
+  final int balls;
+  final int fours;
+  final int sixes;
+  final double strikeRate;
+  final String status;
+
+  factory MatchBatterScore.fromJson(Map<String, dynamic> json) =>
+      MatchBatterScore(
+        name: json['name'] as String? ?? '',
+        runs: json['runs'] as int? ?? 0,
+        balls: json['balls'] as int? ?? 0,
+        fours: json['fours'] as int? ?? 0,
+        sixes: json['sixes'] as int? ?? 0,
+        strikeRate: (json['strikeRate'] as num?)?.toDouble() ?? 0,
+        status: json['status'] as String? ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'runs': runs,
+        'balls': balls,
+        'fours': fours,
+        'sixes': sixes,
+        'strikeRate': strikeRate,
+        'status': status,
+      };
+}
+
+class MatchBowlerScore {
+  const MatchBowlerScore({
+    required this.name,
+    required this.balls,
+    required this.runs,
+    required this.wickets,
+  });
+
+  final String name;
+  final int balls;
+  final int runs;
+  final int wickets;
+
+  factory MatchBowlerScore.fromJson(Map<String, dynamic> json) =>
+      MatchBowlerScore(
+        name: json['name'] as String? ?? '',
+        balls: json['balls'] as int? ?? 0,
+        runs: json['runs'] as int? ?? 0,
+        wickets: json['wickets'] as int? ?? 0,
+      );
+
+  String get overs => '${balls ~/ 6}.${balls % 6}';
+  String get economy =>
+      balls == 0 ? '0.00' : (runs * 6 / balls).toStringAsFixed(2);
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'balls': balls,
+        'runs': runs,
+        'wickets': wickets,
+      };
 }
 
 class ClubSeries {

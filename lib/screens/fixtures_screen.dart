@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../club_data.dart';
 import '../club_theme.dart';
 import '../widgets/club_widgets.dart';
+import 'club_actions_screen.dart';
 
 class FixturesScreen extends StatefulWidget {
   const FixturesScreen({
@@ -15,6 +16,7 @@ class FixturesScreen extends StatefulWidget {
     required this.onCreateSeries,
     required this.onSelectSeries,
     required this.onStartScoring,
+    required this.onViewResult,
   });
 
   final List<ClubFixture> upcoming;
@@ -25,6 +27,7 @@ class FixturesScreen extends StatefulWidget {
   final ValueChanged<ClubSeries> onCreateSeries;
   final ValueChanged<ClubSeries> onSelectSeries;
   final ValueChanged<ClubFixture> onStartScoring;
+  final ValueChanged<ClubFixture> onViewResult;
 
   @override
   State<FixturesScreen> createState() => _FixturesScreenState();
@@ -137,6 +140,7 @@ class _FixturesScreenState extends State<FixturesScreen> {
                     child: _FixtureCard(
                       fixture: fixture,
                       onStartScoring: () => widget.onStartScoring(fixture),
+                      onViewResult: () => widget.onViewResult(fixture),
                     ),
                   ),
                 ),
@@ -187,6 +191,7 @@ class _FixturesScreenState extends State<FixturesScreen> {
                     child: _FixtureCard(
                       fixture: fixture,
                       onStartScoring: () => widget.onStartScoring(fixture),
+                      onViewResult: () => widget.onViewResult(fixture),
                     ),
                   ),
                 ),
@@ -206,17 +211,22 @@ class _FixturesScreenState extends State<FixturesScreen> {
   }
 
   Future<void> _addFixture() async {
-    final fixture = await showDialog<ClubFixture>(
-      context: context,
-      builder: (_) => const _AddFixtureDialog(),
+    final fixture = await Navigator.of(context).push<ClubFixture>(
+      MaterialPageRoute<ClubFixture>(
+        builder: (_) => const FixtureWizard(),
+      ),
     );
     if (fixture != null && mounted) widget.onCreateFixture(fixture);
   }
 
   Future<void> _addSeries() async {
-    final series = await showDialog<ClubSeries>(
-      context: context,
-      builder: (_) => const _AddSeriesDialog(),
+    final series = await Navigator.of(context).push<ClubSeries>(
+      MaterialPageRoute<ClubSeries>(
+        builder: (_) => ScheduleWizard(
+          isTournament: false,
+          teams: List<ClubTeam>.unmodifiable(clubTeams),
+        ),
+      ),
     );
     if (series != null && mounted) widget.onCreateSeries(series);
   }
@@ -554,10 +564,12 @@ class _FixtureCard extends StatefulWidget {
   const _FixtureCard({
     required this.fixture,
     required this.onStartScoring,
+    required this.onViewResult,
   });
 
   final ClubFixture fixture;
   final VoidCallback onStartScoring;
+  final VoidCallback onViewResult;
 
   @override
   State<_FixtureCard> createState() => _FixtureCardState();
@@ -722,6 +734,15 @@ class _FixtureCardState extends State<_FixtureCard> {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: widget.onViewResult,
+                  icon: const Icon(Icons.scoreboard_outlined, size: 17),
+                  label: const Text('View full scorecard'),
+                ),
               ),
             ] else ...[
               const SizedBox(height: 14),

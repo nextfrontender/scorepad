@@ -19,8 +19,6 @@ enum _ScorepadOption { penaltyRuns, modifyOvers, powerplay, theme }
 
 enum _LiveMatchAction { pause, resume, endInnings, endMatch, abandon }
 
-const _playerRoles = ['Batter', 'Bowler', 'All-rounder', 'Wicket-keeper'];
-
 enum _PendingExtra {
   bye('B', 'Bye'),
   legBye('LB', 'Leg bye'),
@@ -53,7 +51,10 @@ class ScoringScreen extends StatefulWidget {
     required this.onMatchCompleted,
     required this.onViewAllMatches,
     required this.onVisitorTeamChanged,
+    required this.onHostTeamConfigured,
+    required this.onAppBarActionsChanged,
     required this.hostTeamId,
+    this.teamSetupPending = false,
     this.fixtureToScore,
     this.seriesToSetup,
     this.seriesSetupRequest = 0,
@@ -65,7 +66,10 @@ class ScoringScreen extends StatefulWidget {
   final ValueChanged<ClubFixture> onMatchCompleted;
   final VoidCallback onViewAllMatches;
   final VoidCallback onVisitorTeamChanged;
+  final Future<void> Function(String teamName) onHostTeamConfigured;
+  final ValueChanged<List<Widget>> onAppBarActionsChanged;
   final String hostTeamId;
+  final bool teamSetupPending;
   final ClubFixture? fixtureToScore;
   final ClubSeries? seriesToSetup;
   final int seriesSetupRequest;
@@ -77,6 +81,7 @@ class ScoringScreen extends StatefulWidget {
 }
 
 class _ScoringScreenState extends State<ScoringScreen> {
+  bool _publishedToolbarVisibility = false;
   bool _matchStarted = false;
   bool _matchPaused = false;
   bool _matchCompleted = false;
@@ -85,7 +90,9 @@ class _ScoringScreenState extends State<ScoringScreen> {
   bool _isSecondInnings = false;
   bool _usesDlsTarget = false;
   bool _useCustomSeriesLength = false;
+  bool _addPlayersDuringMatch = false;
   int _setupStep = 0;
+  int _setupStepDirection = 1;
   int _seriesMatchesPlayed = 0;
   int _seriesTotalMatches = 3;
   int? _firstInningsRuns;
@@ -371,6 +378,10 @@ class _ScoringScreenState extends State<ScoringScreen> {
             .where((theme) => theme.name == scorepadThemeName)
             .firstOrNull ??
         _scorepadTheme;
+    final scorepadColumns = intValue('scorepadColumns');
+    if (scorepadColumns != null && const [3, 4, 6].contains(scorepadColumns)) {
+      _scorepadColumns = scorepadColumns;
+    }
     final tossDecisionName = stringValue('tossDecision');
     _tossDecision = TossDecision.values
             .where((decision) => decision.name == tossDecisionName)
@@ -463,6 +474,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
   String _ballType = 'Tape Tennis';
   int _overs = 20;
   int? _powerplayOvers = 6;
+  int _scorepadColumns = 4;
   _ScorepadTheme? _scorepadTheme = _ScorepadTheme.classic;
   String _tossWinner = 'Fearless Falcons';
   TossDecision _tossDecision = TossDecision.bat;
@@ -768,16 +780,31 @@ class _ScoringScreenState extends State<ScoringScreen> {
                 ? null
                 : _selectedOpponentTeamId,
             decoration: const InputDecoration(
-              labelText: 'Visitor team',
-              prefixIcon: const Icon(Icons.groups_outlined),
+              labelText: 'OPPONENT TEAM',
+              prefixIcon: Icon(Icons.groups_outlined),
               border: OutlineInputBorder(),
             ),
-            hint: const Text('Select team'),
+            hint: const Text('Choose opponent team'),
             items: clubTeams
                 .map(
                   (team) => DropdownMenuItem(
                     value: team.id,
-                    child: Text(team.name, overflow: TextOverflow.ellipsis),
+                    child: Row(
+                      children: [
+                        ClubTeamLogo(
+                          name: team.name,
+                          logoUrl: team.logoUrl,
+                          size: 24,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            team.name,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 )
                 .toList(),
@@ -916,28 +943,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
     );
   }
 
-  void _setMatchFormat(MatchFormat format) {
-    setState(() {
-      _matchFormat = format;
-      switch (format) {
-        case MatchFormat.t20:
-          _oversController.text = '20';
-          break;
-        case MatchFormat.odi:
-          _oversController.text = '50';
-          break;
-        case MatchFormat.test:
-          _oversController.text = '90';
-          break;
-        case MatchFormat.custom:
-          if (_oversController.text.trim().isEmpty) {
-            _oversController.text = '20';
-          }
-          break;
-      }
-    });
-  }
-
   void _refreshSelections() {
     final batters = _eligibleBatters(_setupBattingSquad);
     final bowlers = _eligibleBowlers(_setupBowlingSquad);
@@ -1008,14 +1013,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
     });
   }
 
-  IconData _iconForPlayerRole(String role) => switch (role) {
-        'Batter' => Icons.sports_cricket_rounded,
-        'Bowler' => Icons.sports_baseball_rounded,
-        'Wicket-keeper' => Icons.shield_outlined,
-        'All-rounder' => Icons.sync_alt_rounded,
-        _ => Icons.person_outline_rounded,
-      };
-
   Widget _buildSquadEditor({
     required String teamName,
     required List<_SquadMember> squad,
@@ -1026,19 +1023,44 @@ class _ScoringScreenState extends State<ScoringScreen> {
         Row(
           children: [
             Expanded(
-              child: Text(
-                '$teamName · ${squad.length} players',
-                style: const TextStyle(
-                  color: ClubColors.ink,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    teamName,
+                    style: const TextStyle(
+                      color: ClubColors.ink,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${squad.length} players in squad',
+                    style: const TextStyle(
+                      color: ClubColors.muted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
             TextButton.icon(
               onPressed: () => _addSquadMember(squad),
-              icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+              icon: const Icon(Icons.add_rounded, size: 18),
               label: const Text('Add player'),
+              style: TextButton.styleFrom(
+                foregroundColor: ClubColors.ink,
+                backgroundColor: ClubColors.gold.withValues(alpha: 0.18),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
             ),
           ],
         ),
@@ -1046,63 +1068,73 @@ class _ScoringScreenState extends State<ScoringScreen> {
           final index = entry.key;
           final member = entry.value;
           return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: member.nameController,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: InputDecoration(
-                      labelText: 'Player ${index + 1} name',
-                      prefixIcon: const Icon(Icons.person_outline_rounded),
-                      suffixIcon: SizedBox(
-                        width: 160,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: _playerRoles.map((role) {
-                            final selected = member.role == role;
-                            return IconButton(
-                              onPressed: () {
-                                setState(() {
-                                  member.role = role;
-                                  _refreshSelections();
-                                });
-                              },
-                              tooltip: role,
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 40,
-                                height: 40,
-                              ),
-                              icon: Icon(
-                                _iconForPlayerRole(role),
-                                size: 18,
-                                color: selected
-                                    ? ClubColors.goldDark
-                                    : ClubColors.muted,
-                              ),
-                            );
-                          }).toList(),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+              decoration: BoxDecoration(
+                color: ClubColors.paper,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: ClubColors.line),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: ClubColors.ink,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Text(
+                      '${index + 1}',
+                      style: const TextStyle(
+                        color: ClubColors.gold,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: member.nameController,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: InputDecoration(
+                        hintText: 'Enter player name',
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                        hintStyle: TextStyle(
+                          color: ClubColors.muted.withValues(alpha: 0.85),
+                          fontSize: 14,
                         ),
                       ),
-                      border: const OutlineInputBorder(),
-                      isDense: true,
+                      style: const TextStyle(
+                        color: ClubColors.ink,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      onChanged: (value) {
+                        setState(_refreshSelections);
+                        _scheduleNextPlayerField(squad, member, value);
+                      },
                     ),
-                    onChanged: (value) {
-                      setState(_refreshSelections);
-                      _scheduleNextPlayerField(squad, member, value);
-                    },
                   ),
-                ),
-                IconButton(
-                  onPressed: () => _removeSquadMember(squad, member),
-                  tooltip: 'Remove player',
-                  icon: const Icon(Icons.remove_circle_outline_rounded),
-                ),
-              ],
+                  IconButton(
+                    onPressed: () => _removeSquadMember(squad, member),
+                    tooltip: member.name.isEmpty
+                        ? 'Remove player'
+                        : 'Remove ${member.name}',
+                    visualDensity: VisualDensity.compact,
+                    style: IconButton.styleFrom(
+                      foregroundColor: ClubColors.muted,
+                      backgroundColor: ClubColors.surface,
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+                ],
+              ),
             ),
           );
         }),
@@ -1203,6 +1235,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
       'matchFormat': _matchFormat.name,
       'powerplayOvers': _powerplayOvers,
       'scorepadTheme': _scorepadTheme?.name,
+      'scorepadColumns': _scorepadColumns,
       'pendingExtra': _pendingExtra?.name,
       'activeQuickAction': _activeQuickAction,
       'matchPaused': _matchPaused,
@@ -1252,34 +1285,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
       return;
     }
     squad.add(_SquadMember(name, role: role));
-  }
-
-  String _generateLiveShareUrl() {
-    final title = _currentMatchTitle;
-    final opponent = _opponentController.text.trim().isEmpty
-        ? 'Opponent'
-        : _opponentController.text.trim();
-    final matchId = DateTime.now().millisecondsSinceEpoch.toString();
-    return 'https://fearlessfalcons.app/live/$matchId'
-        '?title=${Uri.encodeComponent(title)}'
-        '&opponent=${Uri.encodeComponent(opponent)}'
-        '&home=${Uri.encodeComponent(_homeTeam)}'
-        '&score=${Uri.encodeComponent('$_runs/$_wickets')}'
-        '&overs=${Uri.encodeComponent(_oversText)}';
-  }
-
-  Future<void> _shareLiveMatch() async {
-    final link = _generateLiveShareUrl();
-    await Clipboard.setData(ClipboardData(text: link));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('Live score link copied: $link'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
   }
 
   Future<void> _finishMatch() async {
@@ -1355,6 +1360,11 @@ class _ScoringScreenState extends State<ScoringScreen> {
       falconsScore: _resultScoreForTeam(summary.homeTeam, summary),
       opponentScore: _resultScoreForTeam(summary.opponent, summary),
       manOfTheMatch: manOfTheMatch,
+      inningsScorecards: [
+        if (_firstInningsScorecard != null)
+          _toMatchInningsScorecard(_firstInningsScorecard!),
+        _toMatchInningsScorecard(_captureCurrentScorecard()),
+      ],
     );
 
     setState(() {
@@ -1908,7 +1918,8 @@ class _ScoringScreenState extends State<ScoringScreen> {
         );
       return;
     }
-    if (homePlayers.length < 11 || homePlayers.toSet().length < 11) {
+    if (!_addPlayersDuringMatch &&
+        (homePlayers.length < 11 || homePlayers.toSet().length < 11)) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -1926,7 +1937,9 @@ class _ScoringScreenState extends State<ScoringScreen> {
         );
       return;
     }
-    if (_homeCaptain == null || !homePlayers.take(11).contains(_homeCaptain)) {
+    if (!_addPlayersDuringMatch &&
+        (_homeCaptain == null ||
+            !homePlayers.take(11).contains(_homeCaptain))) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -1945,7 +1958,9 @@ class _ScoringScreenState extends State<ScoringScreen> {
         );
       return;
     }
-    if (_homeSuperSubEnabled && _homeSuperSub == null) {
+    if (!_addPlayersDuringMatch &&
+        _homeSuperSubEnabled &&
+        _homeSuperSub == null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -2069,7 +2084,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
     _notifyProgress();
   }
 
-  void _continueSetupStep() {
+  Future<void> _continueSetupStep() async {
     if (_setupStep == 0) {
       if (_needsTeamSelection &&
           (_selectedHomeTeamId == null || _selectedOpponentTeamId == null)) {
@@ -2084,8 +2099,11 @@ class _ScoringScreenState extends State<ScoringScreen> {
       }
       final homeTeam = _homeTeamController.text.trim();
       final opponent = _opponentController.text.trim();
-      if (homeTeam.isEmpty ||
-          opponent.isEmpty ||
+      if (homeTeam.isEmpty) {
+        _showSetupMessage('Enter your team name.');
+        return;
+      }
+      if (opponent.isEmpty ||
           homeTeam.toLowerCase() == opponent.toLowerCase()) {
         _showSetupMessage('Enter two different team names.');
         return;
@@ -2095,24 +2113,36 @@ class _ScoringScreenState extends State<ScoringScreen> {
         _showSetupMessage('Enter between 1 and 50 overs.');
         return;
       }
+      try {
+        await widget.onHostTeamConfigured(homeTeam);
+      } catch (error) {
+        _showSetupMessage('Could not save your team: $error');
+        return;
+      }
+      if (!mounted) return;
     } else if (_setupStep == 1) {
-      final homePlayers = _startingEleven(_homeSquad);
-      if (homePlayers.length < 11 || homePlayers.toSet().length < 11) {
-        _showSetupMessage('Enter 11 different players for your team.');
-        return;
-      }
-      if (_homeCaptain == null ||
-          !homePlayers.take(11).contains(_homeCaptain)) {
-        _showSetupMessage('Select a captain for your team.');
-        return;
-      }
-      if (_homeSuperSubEnabled && _homeSuperSub == null) {
-        _showSetupMessage('Choose your Super Sub or turn off that option.');
-        return;
+      if (!_addPlayersDuringMatch) {
+        final homePlayers = _startingEleven(_homeSquad);
+        if (homePlayers.length < 11 || homePlayers.toSet().length < 11) {
+          _showSetupMessage('Enter 11 different players for your team.');
+          return;
+        }
+        if (_homeCaptain == null ||
+            !homePlayers.take(11).contains(_homeCaptain)) {
+          _showSetupMessage('Select a captain for your team.');
+          return;
+        }
+        if (_homeSuperSubEnabled && _homeSuperSub == null) {
+          _showSetupMessage('Choose your Super Sub or turn off that option.');
+          return;
+        }
       }
       _saveVisitorSquad();
     }
-    setState(() => _setupStep = (_setupStep + 1).clamp(0, 3));
+    setState(() {
+      _setupStepDirection = 1;
+      _setupStep = (_setupStep + 1).clamp(0, 3);
+    });
   }
 
   void _showSetupMessage(String message) {
@@ -2122,42 +2152,180 @@ class _ScoringScreenState extends State<ScoringScreen> {
   }
 
   Widget _buildSetupProgress() {
-    const steps = ['Match', 'Players', 'Toss', 'Openers'];
+    const steps = ['Teams', 'Players', 'Toss', 'Openers'];
+    const icons = [
+      Icons.groups_rounded,
+      Icons.group_add_rounded,
+      Icons.emoji_events_rounded,
+      Icons.sports_cricket_rounded,
+    ];
     return ClubSurfaceCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Text(
-                'STEP ${_setupStep + 1} OF ${steps.length}',
+                'YOUR MATCH SETUP',
                 style: const TextStyle(
                   color: ClubColors.goldDark,
-                  fontSize: 9,
-                  letterSpacing: 0.8,
+                  fontSize: 10,
+                  letterSpacing: 1,
                   fontWeight: FontWeight.w900,
                 ),
               ),
               const Spacer(),
               Text(
-                steps[_setupStep],
+                '${_setupStep + 1} / ${steps.length}',
                 style: const TextStyle(
                   color: ClubColors.ink,
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: FontWeight.w800,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 9),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: (_setupStep + 1) / steps.length,
-              minHeight: 6,
-              backgroundColor: ClubColors.line,
-              color: ClubColors.goldDark,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeOutCubic,
+              child: LinearProgressIndicator(
+                value: (_setupStep + 1) / steps.length,
+                minHeight: 5,
+                backgroundColor: ClubColors.line,
+                color: ClubColors.goldDark,
+              ),
+            ),
+          ),
+          const SizedBox(height: 11),
+          Row(
+            children: [
+              for (var index = 0; index < steps.length; index++)
+                Expanded(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOut,
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Column(
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 250),
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: index < _setupStep
+                                ? ClubColors.green
+                                : index == _setupStep
+                                    ? ClubColors.ink
+                                    : ClubColors.paper,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            index < _setupStep
+                                ? Icons.check_rounded
+                                : icons[index],
+                            size: 15,
+                            color: index <= _setupStep
+                                ? ClubColors.gold
+                                : ClubColors.muted,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          steps[index],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: index == _setupStep
+                                ? ClubColors.ink
+                                : ClubColors.muted,
+                            fontSize: 9,
+                            fontWeight: index == _setupStep
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSetupStepIntro() {
+    const titles = [
+      'Choose your teams',
+      'Build your squads',
+      'It’s toss time',
+      'Pick your openers',
+    ];
+    const descriptions = [
+      'Set the sides and match details before the first ball.',
+      'Add your playing XI and the players you know for your visitors.',
+      'Choose who won the toss and whether they bat or bowl first.',
+      'Select the opening batters and the first bowler.',
+    ];
+    const icons = [
+      Icons.stadium_rounded,
+      Icons.groups_rounded,
+      Icons.monetization_on_rounded,
+      Icons.sports_cricket_rounded,
+    ];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [ClubColors.ink, Color(0xFF263B51)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: ClubColors.gold.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: ClubColors.gold.withValues(alpha: 0.32),
+              ),
+            ),
+            child: Icon(icons[_setupStep], color: ClubColors.gold, size: 25),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  titles[_setupStep],
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  descriptions[_setupStep],
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.76),
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -2173,7 +2341,10 @@ class _ScoringScreenState extends State<ScoringScreen> {
       children: [
         if (_setupStep > 0)
           TextButton.icon(
-            onPressed: () => setState(() => _setupStep--),
+            onPressed: () => setState(() {
+              _setupStepDirection = -1;
+              _setupStep--;
+            }),
             icon: const Icon(Icons.arrow_back_rounded, size: 18),
             label: const Text('Back'),
           ),
@@ -2183,12 +2354,12 @@ class _ScoringScreenState extends State<ScoringScreen> {
             onPressed: onPressed,
             icon: Icon(
               _setupStep == 3
-                  ? Icons.sports_cricket_rounded
+                  ? Icons.play_arrow_rounded
                   : Icons.arrow_forward_rounded,
             ),
             label: Text(label),
             style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 15),
+              padding: const EdgeInsets.symmetric(vertical: 16),
               backgroundColor: ClubColors.ink,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
@@ -2758,10 +2929,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
   }
 
   String _formatOvers(int balls) {
-    if (balls == 0) return '0.0';
-    final overNumber = (balls - 1) ~/ 6;
-    final ballInOver = (balls - 1) % 6 + 1;
-    return '$overNumber.$ballInOver';
+    return '${balls ~/ 6}.${balls % 6}';
   }
 
   String _bowlerEconomyText(String player) {
@@ -3776,6 +3944,43 @@ class _ScoringScreenState extends State<ScoringScreen> {
     );
   }
 
+  MatchInningsScorecard _toMatchInningsScorecard(
+    _ScorecardInnings innings,
+  ) {
+    return MatchInningsScorecard(
+      battingTeam: innings.battingTeam,
+      bowlingTeam: innings.bowlingTeam,
+      runs: innings.runs,
+      wickets: innings.wickets,
+      balls: innings.balls,
+      oversLimit: innings.oversLimit,
+      extras: innings.extras,
+      batters: innings.batters
+          .map(
+            (batter) => MatchBatterScore(
+              name: batter.name,
+              runs: batter.runs,
+              balls: batter.balls,
+              fours: batter.fours,
+              sixes: batter.sixes,
+              strikeRate: batter.strikeRate,
+              status: batter.status,
+            ),
+          )
+          .toList(growable: false),
+      bowlers: innings.bowlers
+          .map(
+            (bowler) => MatchBowlerScore(
+              name: bowler.name,
+              balls: bowler.balls,
+              runs: bowler.runs,
+              wickets: bowler.wickets,
+            ),
+          )
+          .toList(growable: false),
+    );
+  }
+
   Future<void> _showFullScorecard() async {
     final summary = _currentSummary();
     await showModalBottomSheet<void>(
@@ -3800,11 +4005,25 @@ class _ScoringScreenState extends State<ScoringScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_publishedToolbarVisibility != _matchStarted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _publishedToolbarVisibility == _matchStarted) return;
+        _publishedToolbarVisibility = _matchStarted;
+        widget.onAppBarActionsChanged(
+          _matchStarted ? _buildMatchToolbarActions() : const [],
+        );
+      });
+    }
     return Scaffold(
       backgroundColor: ClubColors.paper,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+          padding: EdgeInsets.fromLTRB(
+            12,
+            _matchStarted ? 8 : 20,
+            12,
+            _matchStarted ? 12 : 28,
+          ),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 700),
@@ -3820,6 +4039,72 @@ class _ScoringScreenState extends State<ScoringScreen> {
     );
   }
 
+  List<Widget> _buildMatchToolbarActions() => [
+        IconButton(
+          key: const ValueKey('live-scorecard-appbar-action'),
+          onPressed: _showFullScorecard,
+          tooltip: 'View full scorecard',
+          icon: const Icon(Icons.table_chart_outlined),
+        ),
+        PopupMenuButton<_LiveMatchAction>(
+          key: const ValueKey('live-match-options'),
+          tooltip: 'Match options',
+          onSelected: _handleLiveMatchAction,
+          itemBuilder: (context) => [
+            PopupMenuItem(
+              value: _matchPaused
+                  ? _LiveMatchAction.resume
+                  : _LiveMatchAction.pause,
+              child: Row(
+                children: [
+                  Icon(
+                    _matchPaused
+                        ? Icons.play_arrow_rounded
+                        : Icons.pause_rounded,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(_matchPaused ? 'Resume match' : 'Pause match'),
+                ],
+              ),
+            ),
+            if (!_isSecondInnings)
+              const PopupMenuItem(
+                value: _LiveMatchAction.endInnings,
+                child: Row(
+                  children: [
+                    Icon(Icons.sports_cricket_rounded, size: 18),
+                    SizedBox(width: 10),
+                    Text('End innings'),
+                  ],
+                ),
+              ),
+            const PopupMenuItem(
+              value: _LiveMatchAction.endMatch,
+              child: Row(
+                children: [
+                  Icon(Icons.stop_circle_outlined, size: 18),
+                  SizedBox(width: 10),
+                  Text('End match'),
+                ],
+              ),
+            ),
+            const PopupMenuDivider(),
+            const PopupMenuItem(
+              value: _LiveMatchAction.abandon,
+              child: Row(
+                children: [
+                  Icon(Icons.flag_outlined, size: 18),
+                  SizedBox(width: 10),
+                  Text('Abandon match'),
+                ],
+              ),
+            ),
+          ],
+          icon: const Icon(Icons.flag_outlined),
+        ),
+      ];
+
   Widget _buildSetupWizard() {
     final homeTeam = _homeTeamController.text.trim().isEmpty
         ? 'Fearless Falcons'
@@ -3828,520 +4113,424 @@ class _ScoringScreenState extends State<ScoringScreen> {
         ? 'Opponent'
         : _opponentController.text.trim();
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClubPageHeading(
-            title: 'Match scoring',
-            subtitle: 'Build a live match in under a minute.',
-            trailing: IconButton(
-              onPressed: widget.onViewAllMatches,
-              tooltip: 'View all matches',
-              icon: const Icon(Icons.calendar_month_rounded),
-              style: IconButton.styleFrom(
-                foregroundColor: ClubColors.goldDark,
-                backgroundColor: ClubColors.gold.withValues(alpha: 0.12),
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClubPageHeading(
+          title: 'Match scoring',
+          subtitle: 'Build a live match in under a minute.',
+          trailing: IconButton(
+            onPressed: widget.onViewAllMatches,
+            tooltip: 'View all matches',
+            icon: const Icon(Icons.calendar_month_rounded),
+            style: IconButton.styleFrom(
+              foregroundColor: ClubColors.goldDark,
+              backgroundColor: ClubColors.gold.withValues(alpha: 0.12),
             ),
           ),
-          const SizedBox(height: 14),
-          _buildSetupProgress(),
-          const SizedBox(height: 14),
-          if (_setupStep == 0) ...[
-            ClubSurfaceCard(
+        ),
+        const SizedBox(height: 14),
+        _buildSetupProgress(),
+        const SizedBox(height: 12),
+        Expanded(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 360),
+            reverseDuration: const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              final direction = _setupStepDirection.toDouble();
+              final slide = Tween<Offset>(
+                begin: Offset(direction * 0.06, 0),
+                end: Offset.zero,
+              ).animate(animation);
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(position: slide, child: child),
+              );
+            },
+            child: SingleChildScrollView(
+              key: ValueKey(_setupStep),
+              padding: const EdgeInsets.only(bottom: 8),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    'Match setup',
-                    style: TextStyle(
-                      color: ClubColors.ink,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SegmentedButton<_MatchSetupType>(
-                      segments: const [
-                        ButtonSegment(
-                          value: _MatchSetupType.friendly,
-                          icon: Icon(Icons.sports_cricket_outlined),
-                          label: Text('Friendly'),
-                        ),
-                        ButtonSegment(
-                          value: _MatchSetupType.series,
-                          icon: Icon(Icons.compare_arrows_rounded),
-                          label: Text('Series'),
-                        ),
-                      ],
-                      selected: {_activeSetupType},
-                      onSelectionChanged: (selection) {
-                        final selectedType = selection.first;
-                        if (selectedType == _activeSetupType) return;
-                        setState(() {
-                          _setupType = selectedType;
-                          _activeSeries = null;
-                          _seriesMatchesPlayed = 0;
-                          _seriesTotalMatches = 3;
-                          _useCustomSeriesLength = false;
-                          _customSeriesLengthController.text = '3';
-                          if (selectedType == _MatchSetupType.series) {
-                            _seriesNameController.text = 'Cricket Series';
-                          } else if (selectedType == _MatchSetupType.friendly) {
-                            _matchTitleController.text = 'Friendly Match';
-                          }
-                        });
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_activeSetupType == _MatchSetupType.series) ...[
-                    if (_activeSeries != null) ...[
-                      ClubSurfaceCard(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.compare_arrows_rounded,
-                              color: ClubColors.goldDark,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _activeSeries!.name,
-                                    style: const TextStyle(
-                                      color: ClubColors.ink,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    'Match ${_seriesMatchesPlayed + 1} of '
-                                    '$_seriesTotalMatches',
-                                    style: const TextStyle(
-                                      color: ClubColors.muted,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    if (_activeSeries == null && _seriesMatchesPlayed == 0)
-                      SegmentedButton<int>(
-                        segments: const [
-                          ButtonSegment(value: 3, label: Text('3 matches')),
-                          ButtonSegment(value: 5, label: Text('5 matches')),
-                          ButtonSegment(value: 0, label: Text('Custom')),
-                        ],
-                        selected: {
-                          _useCustomSeriesLength ? 0 : _seriesTotalMatches,
-                        },
-                        onSelectionChanged: (selection) => setState(() {
-                          _useCustomSeriesLength = selection.first == 0;
-                          if (selection.first != 0) {
-                            _seriesTotalMatches = selection.first;
-                          }
-                        }),
-                      ),
-                    if (_activeSeries == null &&
-                        _seriesMatchesPlayed == 0 &&
-                        _useCustomSeriesLength) ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _customSeriesLengthController,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        decoration: const InputDecoration(
-                          labelText: 'Number of matches',
-                          prefixIcon: Icon(Icons.numbers_rounded),
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ],
-                    if (_seriesMatchesPlayed > 0) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        'Series match ${_seriesMatchesPlayed + 1} of '
-                        '$_seriesTotalMatches',
-                        style: const TextStyle(
-                          color: ClubColors.muted,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                  ],
-                  ClubSurfaceCard(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.home_work_outlined,
-                          color: ClubColors.goldDark,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Host team · Your club',
-                                style: TextStyle(
-                                  color: ClubColors.muted,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                homeTeam,
-                                style: const TextStyle(
-                                  color: ClubColors.ink,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _visitorTeamPicker(),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _activeSetupType == _MatchSetupType.series
-                        ? _seriesNameController
-                        : _matchTitleController,
-                    readOnly: _activeSeries != null,
-                    decoration: InputDecoration(
-                      labelText: _activeSetupType == _MatchSetupType.series
-                          ? 'Series name'
-                          : 'Match title',
-                      prefixIcon: const Icon(Icons.title_rounded),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: _ballType,
-                    decoration: const InputDecoration(
-                      labelText: 'Ball type',
-                      prefixIcon: Icon(Icons.sports_cricket_outlined),
-                      border: OutlineInputBorder(),
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                          value: 'Tape Tennis', child: Text('Tape Tennis')),
-                      DropdownMenuItem(
-                          value: 'Leather', child: Text('Leather')),
-                      DropdownMenuItem(
-                          value: 'Marurti', child: Text('Marurti')),
-                    ],
-                    onChanged: (value) => setState(() {
-                      _ballType = value ?? 'Tape Tennis';
-                    }),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _oversController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Overs per innings',
-                      hintText: 'Enter 1–50 overs',
-                      suffixText: 'overs',
-                      prefixIcon: Icon(Icons.format_list_numbered_rounded),
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: MatchFormat.values.map((type) {
-                      final selected = _matchFormat == type;
-                      return ChoiceChip(
-                        label: Text(
-                          type == MatchFormat.custom
-                              ? 'CUSTOM'
-                              : type.name.toUpperCase(),
-                        ),
-                        selected: selected,
-                        onSelected: (_) => _setMatchFormat(type),
-                        backgroundColor: ClubColors.surface,
-                        selectedColor: ClubColors.ink,
-                        labelStyle: TextStyle(
-                          color: selected ? Colors.white : ClubColors.ink,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            _buildSetupFooter(
-              label: 'Continue to players',
-              onPressed: _continueSetupStep,
-            ),
-          ],
-          if (_setupStep == 1) ...[
-            ClubSurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Add players',
-                    style: TextStyle(
-                      color: ClubColors.ink,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Add your team’s playing XI. Opponent names can be added as they bat or bowl.',
-                    style: TextStyle(
-                      color: ClubColors.muted,
-                      fontSize: 12,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _buildSquadEditor(teamName: homeTeam, squad: _homeSquad),
-                  const SizedBox(height: 8),
-                  _buildCaptainAndSuperSub(home: true),
-                  const Divider(height: 24),
-                  _buildSquadEditor(
-                    teamName: opponentTeam,
-                    squad: _opponentSquad,
-                  ),
-                  const SizedBox(height: 8),
-                  if (_startingEleven(_opponentSquad).length < 11)
-                    const Text(
-                      'You do not need the full opponent XI now. Add each batter at a wicket and each bowler when they come on.',
-                      style: TextStyle(
-                        color: ClubColors.muted,
-                        fontSize: 12,
-                        height: 1.4,
-                      ),
-                    )
-                  else
-                    _buildCaptainAndSuperSub(home: false),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            _buildSetupFooter(
-              label: 'Continue to toss',
-              onPressed: _continueSetupStep,
-            ),
-          ],
-          if (_setupStep == 2) ...[
-            ClubSurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Go for toss',
-                    style: TextStyle(
-                      color: ClubColors.ink,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    initialValue:
-                        _tossWinner == homeTeam || _tossWinner == opponentTeam
-                            ? _tossWinner
-                            : homeTeam,
-                    decoration: const InputDecoration(
-                      labelText: 'Toss winner',
-                      prefixIcon: Icon(Icons.emoji_events_outlined),
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      DropdownMenuItem(value: homeTeam, child: Text(homeTeam)),
-                      if (opponentTeam != homeTeam)
-                        DropdownMenuItem(
-                          value: opponentTeam,
-                          child: Text(opponentTeam),
-                        ),
-                    ],
-                    onChanged: (value) => setState(() {
-                      _tossWinner = value ?? homeTeam;
-                      _refreshSelections();
-                    }),
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Toss decision',
-                    style: TextStyle(
-                      color: ClubColors.ink,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SegmentedButton<TossDecision>(
-                    segments: const [
-                      ButtonSegment(
-                        value: TossDecision.bat,
-                        icon: Icon(Icons.sports_cricket_rounded),
-                        label: Text('Bat first'),
-                      ),
-                      ButtonSegment(
-                        value: TossDecision.bowl,
-                        icon: Icon(Icons.sports_baseball_rounded),
-                        label: Text('Bowl first'),
-                      ),
-                    ],
-                    selected: {_tossDecision},
-                    onSelectionChanged: (selection) {
-                      setState(() {
-                        _tossDecision = selection.first;
-                        _refreshSelections();
-                      });
-                    },
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            _buildSetupFooter(
-              label: 'Continue to openers',
-              onPressed: _continueSetupStep,
-            ),
-          ],
-          if (_setupStep == 3) ...[
-            ClubSurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Divider(height: 16),
-                  const Text(
-                    'Add batter and bowler',
-                    style: TextStyle(
-                      color: ClubColors.ink,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _buildPlayerSelector(
-                    label: 'Opening batter',
-                    value: _openingBatterOne,
-                    options: _eligibleBatters(_setupBattingSquad),
-                    onChanged: (value) {
-                      setState(() {
-                        _openingBatterOne = value;
-                        if (_openingBatterTwo == value) {
-                          _openingBatterTwo = null;
-                        }
-                        _refreshSelections();
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  _buildPlayerSelector(
-                    label: 'Non-striker',
-                    value: _openingBatterTwo,
-                    options: _eligibleBatters(_setupBattingSquad)
-                        .where((name) => name != _openingBatterOne)
-                        .toList(),
-                    onChanged: (value) =>
-                        setState(() => _openingBatterTwo = value),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildPlayerSelector(
-                    label: 'Opening bowler',
-                    value: _openingBowler,
-                    options: _eligibleBowlers(_setupBowlingSquad),
-                    onChanged: (value) =>
-                        setState(() => _openingBowler = value),
-                  ),
-                ],
-              ),
-            ),
-            if (_archivedMatches.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              const Text(
-                'Archive',
-                style: TextStyle(
-                  color: ClubColors.ink,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 10),
-              ..._archivedMatches.take(3).map(
-                    (fixture) => Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: ClubColors.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: ClubColors.line),
-                      ),
-                      child: Row(
+                  _buildSetupStepIntro(),
+                  if (_setupStep == 0) ...[
+                    ClubSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                          const Text(
+                            'Choose the teams',
+                            style: TextStyle(
+                              color: ClubColors.ink,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          ClubSurfaceCard(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
                               children: [
-                                Text(
-                                  fixture.competition,
-                                  style: const TextStyle(
-                                    color: ClubColors.ink,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                                ClubTeamLogo(
+                                  name: homeTeam,
+                                  logoUrl: _teamLogoUrl(homeTeam),
+                                  size: 42,
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'vs ${fixture.opponent} · ${fixture.result ?? 'Completed'}',
-                                  style: const TextStyle(
-                                    color: ClubColors.muted,
-                                    fontSize: 11,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TextField(
+                                    key: const ValueKey('scoring-host-team'),
+                                    controller: _homeTeamController,
+                                    textCapitalization:
+                                        TextCapitalization.words,
+                                    decoration: const InputDecoration(
+                                      labelText: 'YOUR TEAM',
+                                      border: OutlineInputBorder(),
+                                    ),
+                                    onChanged: (_) => setState(() {}),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          const Icon(Icons.archive_rounded,
-                              color: ClubColors.goldDark),
+                          if (widget.teamSetupPending) ...[
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Your team is saved when you continue. You can update its details and squad later in Teams.',
+                              style: TextStyle(
+                                color: ClubColors.muted,
+                                fontSize: 12,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 10),
+                            child: Center(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: ClubColors.ink,
+                                  borderRadius: BorderRadius.all(
+                                    Radius.circular(20),
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 5,
+                                  ),
+                                  child: Text(
+                                    'VS',
+                                    style: TextStyle(
+                                      color: ClubColors.gold,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 0.8,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          _visitorTeamPicker(),
+                          const SizedBox(height: 10),
                         ],
                       ),
                     ),
-                  ),
-            ],
-            const SizedBox(height: 22),
-            _buildSetupFooter(
-              label: 'Start scoring',
-              onPressed: _startMatch,
+                    const SizedBox(height: 14),
+                  ],
+                  if (_setupStep == 1) ...[
+                    ClubSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Add players',
+                            style: TextStyle(
+                              color: ClubColors.ink,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _addPlayersDuringMatch
+                                ? 'Add your opening batters and bowler now. You can add the rest of the players while scoring.'
+                                : 'Add your team’s playing XI. Opponent names can be added as they bat or bowl.',
+                            style: TextStyle(
+                              color: ClubColors.muted,
+                              fontSize: 12,
+                              height: 1.45,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Material(
+                            color: _addPlayersDuringMatch
+                                ? ClubColors.gold.withValues(alpha: 0.13)
+                                : ClubColors.paper,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              side: BorderSide(
+                                color: _addPlayersDuringMatch
+                                    ? ClubColors.goldDark
+                                        .withValues(alpha: 0.45)
+                                    : ClubColors.line,
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: CheckboxListTile(
+                              value: _addPlayersDuringMatch,
+                              onChanged: (value) => setState(
+                                () => _addPlayersDuringMatch = value ?? false,
+                              ),
+                              controlAffinity: ListTileControlAffinity.leading,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 2,
+                              ),
+                              title: const Text(
+                                'Add players during match',
+                                style: TextStyle(
+                                  color: ClubColors.ink,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              subtitle: const Text(
+                                'Skip entering the full XI now',
+                                style: TextStyle(
+                                  color: ClubColors.muted,
+                                  fontSize: 11,
+                                ),
+                              ),
+                              activeColor: ClubColors.green,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          _buildSquadEditor(
+                              teamName: homeTeam, squad: _homeSquad),
+                          const SizedBox(height: 8),
+                          if (!_addPlayersDuringMatch)
+                            _buildCaptainAndSuperSub(home: true),
+                          const Divider(height: 24),
+                          _buildSquadEditor(
+                            teamName: opponentTeam,
+                            squad: _opponentSquad,
+                          ),
+                          const SizedBox(height: 8),
+                          if (_startingEleven(_opponentSquad).length < 11)
+                            const Text(
+                              'You do not need the full opponent XI now. Add each batter at a wicket and each bowler when they come on.',
+                              style: TextStyle(
+                                color: ClubColors.muted,
+                                fontSize: 12,
+                                height: 1.4,
+                              ),
+                            )
+                          else if (!_addPlayersDuringMatch)
+                            _buildCaptainAndSuperSub(home: false),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  if (_setupStep == 2) ...[
+                    ClubSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Go for toss',
+                            style: TextStyle(
+                              color: ClubColors.ink,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue: _tossWinner == homeTeam ||
+                                    _tossWinner == opponentTeam
+                                ? _tossWinner
+                                : homeTeam,
+                            decoration: const InputDecoration(
+                              labelText: 'Toss winner',
+                              prefixIcon: Icon(Icons.emoji_events_outlined),
+                              border: OutlineInputBorder(),
+                            ),
+                            items: [
+                              DropdownMenuItem(
+                                  value: homeTeam, child: Text(homeTeam)),
+                              if (opponentTeam != homeTeam)
+                                DropdownMenuItem(
+                                  value: opponentTeam,
+                                  child: Text(opponentTeam),
+                                ),
+                            ],
+                            onChanged: (value) => setState(() {
+                              _tossWinner = value ?? homeTeam;
+                              _refreshSelections();
+                            }),
+                          ),
+                          const SizedBox(height: 14),
+                          const Text(
+                            'Toss decision',
+                            style: TextStyle(
+                              color: ClubColors.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          SegmentedButton<TossDecision>(
+                            segments: const [
+                              ButtonSegment(
+                                value: TossDecision.bat,
+                                icon: Icon(Icons.sports_cricket_rounded),
+                                label: Text('Bat first'),
+                              ),
+                              ButtonSegment(
+                                value: TossDecision.bowl,
+                                icon: Icon(Icons.sports_baseball_rounded),
+                                label: Text('Bowl first'),
+                              ),
+                            ],
+                            selected: {_tossDecision},
+                            onSelectionChanged: (selection) {
+                              setState(() {
+                                _tossDecision = selection.first;
+                                _refreshSelections();
+                              });
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  if (_setupStep == 3) ...[
+                    ClubSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Divider(height: 16),
+                          const Text(
+                            'Add batter and bowler',
+                            style: TextStyle(
+                              color: ClubColors.ink,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          _buildPlayerSelector(
+                            label: 'Opening batter',
+                            value: _openingBatterOne,
+                            options: _eligibleBatters(_setupBattingSquad),
+                            onChanged: (value) {
+                              setState(() {
+                                _openingBatterOne = value;
+                                if (_openingBatterTwo == value) {
+                                  _openingBatterTwo = null;
+                                }
+                                _refreshSelections();
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 10),
+                          _buildPlayerSelector(
+                            label: 'Non-striker',
+                            value: _openingBatterTwo,
+                            options: _eligibleBatters(_setupBattingSquad)
+                                .where((name) => name != _openingBatterOne)
+                                .toList(),
+                            onChanged: (value) =>
+                                setState(() => _openingBatterTwo = value),
+                          ),
+                          const SizedBox(height: 10),
+                          _buildPlayerSelector(
+                            label: 'Opening bowler',
+                            value: _openingBowler,
+                            options: _eligibleBowlers(_setupBowlingSquad),
+                            onChanged: (value) =>
+                                setState(() => _openingBowler = value),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_archivedMatches.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Archive',
+                        style: TextStyle(
+                          color: ClubColors.ink,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      ..._archivedMatches.take(3).map(
+                            (fixture) => Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: ClubColors.surface,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: ClubColors.line),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          fixture.competition,
+                                          style: const TextStyle(
+                                            color: ClubColors.ink,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          'vs ${fixture.opponent} · ${fixture.result ?? 'Completed'}',
+                                          style: const TextStyle(
+                                            color: ClubColors.muted,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const Icon(Icons.archive_rounded,
+                                      color: ClubColors.goldDark),
+                                ],
+                              ),
+                            ),
+                          ),
+                    ],
+                  ],
+                ],
+              ),
             ),
-          ],
-        ],
-      ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        _buildSetupFooter(
+          label: switch (_setupStep) {
+            0 => 'Continue to players',
+            1 => 'Continue to toss',
+            2 => 'Choose openers',
+            _ => 'Start scoring',
+          },
+          onPressed: _setupStep == 3 ? _startMatch : _continueSetupStep,
+        ),
+      ],
     );
   }
 
@@ -4486,7 +4675,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
     }
 
     return Container(
-      padding: const EdgeInsets.all(6),
+      padding: EdgeInsets.all(compact ? 4 : 6),
       decoration: BoxDecoration(
         color: _activeQuickAction == null
             ? Colors.transparent
@@ -4498,56 +4687,66 @@ class _ScoringScreenState extends State<ScoringScreen> {
         ),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: GridView.count(
-        shrinkWrap: true,
-        crossAxisCount: 6,
-        crossAxisSpacing: 6,
-        mainAxisSpacing: 6,
-        physics: const NeverScrollableScrollPhysics(),
-        childAspectRatio: compact ? 1.7 : 1.5,
-        children: [
-          for (final runs in [0, 1, 2, 3, 4, 5, 6])
-            runButton(
-              '$runs',
-              () => _handleNumericTap(runs),
-              selected: _activeQuickAction == '$runs',
-            ),
-          runButton(
-            'B',
-            () => _selectPendingExtra(_PendingExtra.bye),
-            selected: _activeQuickAction == _PendingExtra.bye.marker,
-          ),
-          runButton(
-            'LB',
-            () => _selectPendingExtra(_PendingExtra.legBye),
-            selected: _activeQuickAction == _PendingExtra.legBye.marker,
-          ),
-          runButton(
-            'NB',
-            () => _selectPendingExtra(_PendingExtra.noBall),
-            selected: _activeQuickAction == _PendingExtra.noBall.marker,
-          ),
-          runButton(
-            'WD',
-            () => _selectPendingExtra(_PendingExtra.wide),
-            selected: _activeQuickAction == _PendingExtra.wide.marker,
-          ),
-          runButton(
-            'W',
-            _handleWicketTap,
-            highlighted: true,
-          ),
-          runButton('Retire', _handleRetireTap),
-          runButton('Swap', _swapStrikerAndNonStriker),
-          runButton(
-            'Undo',
-            _handleUndoQuickAction,
-            selected: _activeQuickAction == 'UNDO',
-          ),
-          runButton('Partners', _showPartnershipDetails),
-          runButton('Extras', _showExtrasBreakdown),
-          runButton('...', _showScorepadOptions),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const spacing = 5.0;
+          final cellWidth =
+              (constraints.maxWidth - spacing * (_scorepadColumns - 1)) /
+                  _scorepadColumns;
+          final cellHeight = compact ? 42.0 : 50.0;
+          return GridView.count(
+            key: const ValueKey('live-scorepad-grid'),
+            shrinkWrap: true,
+            crossAxisCount: _scorepadColumns,
+            crossAxisSpacing: spacing,
+            mainAxisSpacing: spacing,
+            physics: const NeverScrollableScrollPhysics(),
+            childAspectRatio: cellWidth / cellHeight,
+            children: [
+              for (final runs in [0, 1, 2, 3, 4, 5, 6])
+                runButton(
+                  '$runs',
+                  () => _handleNumericTap(runs),
+                  selected: _activeQuickAction == '$runs',
+                ),
+              runButton(
+                'B',
+                () => _selectPendingExtra(_PendingExtra.bye),
+                selected: _activeQuickAction == _PendingExtra.bye.marker,
+              ),
+              runButton(
+                'LB',
+                () => _selectPendingExtra(_PendingExtra.legBye),
+                selected: _activeQuickAction == _PendingExtra.legBye.marker,
+              ),
+              runButton(
+                'NB',
+                () => _selectPendingExtra(_PendingExtra.noBall),
+                selected: _activeQuickAction == _PendingExtra.noBall.marker,
+              ),
+              runButton(
+                'WD',
+                () => _selectPendingExtra(_PendingExtra.wide),
+                selected: _activeQuickAction == _PendingExtra.wide.marker,
+              ),
+              runButton(
+                'W',
+                _handleWicketTap,
+                highlighted: true,
+              ),
+              runButton('Retire', _handleRetireTap),
+              runButton('Swap', _swapStrikerAndNonStriker),
+              runButton(
+                'Undo',
+                _handleUndoQuickAction,
+                selected: _activeQuickAction == 'UNDO',
+              ),
+              runButton('Partners', _showPartnershipDetails),
+              runButton('Extras', _showExtrasBreakdown),
+              runButton('...', _showScorepadOptions),
+            ],
+          );
+        },
       ),
     );
   }
@@ -4555,7 +4754,8 @@ class _ScoringScreenState extends State<ScoringScreen> {
   Widget _buildLiveScoring() {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxHeight < 700;
+        final compact =
+            constraints.maxHeight < 760 || constraints.maxWidth < 380;
 
         return SingleChildScrollView(
           padding: const EdgeInsets.only(bottom: 8),
@@ -4564,92 +4764,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _currentMatchTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: ClubColors.ink,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: _showFullScorecard,
-                      tooltip: 'View full scorecard',
-                      icon: const Icon(Icons.table_chart_outlined),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    TextButton.icon(
-                      onPressed: _shareLiveMatch,
-                      icon: const Icon(Icons.share_rounded, size: 16),
-                      label: const Text('', style: TextStyle(fontSize: 11)),
-                    ),
-                    PopupMenuButton<_LiveMatchAction>(
-                      key: const ValueKey('live-match-options'),
-                      tooltip: 'Match options',
-                      onSelected: _handleLiveMatchAction,
-                      itemBuilder: (context) => [
-                        PopupMenuItem(
-                          value: _matchPaused
-                              ? _LiveMatchAction.resume
-                              : _LiveMatchAction.pause,
-                          child: Row(
-                            children: [
-                              Icon(
-                                _matchPaused
-                                    ? Icons.play_arrow_rounded
-                                    : Icons.pause_rounded,
-                                size: 18,
-                              ),
-                              const SizedBox(width: 10),
-                              Text(_matchPaused
-                                  ? 'Resume match'
-                                  : 'Pause match'),
-                            ],
-                          ),
-                        ),
-                        if (!_isSecondInnings)
-                          const PopupMenuItem(
-                            value: _LiveMatchAction.endInnings,
-                            child: Row(
-                              children: [
-                                Icon(Icons.sports_cricket_rounded, size: 18),
-                                SizedBox(width: 10),
-                                Text('End innings'),
-                              ],
-                            ),
-                          ),
-                        const PopupMenuItem(
-                          value: _LiveMatchAction.endMatch,
-                          child: Row(
-                            children: [
-                              Icon(Icons.stop_circle_outlined, size: 18),
-                              SizedBox(width: 10),
-                              Text('End match'),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuDivider(),
-                        const PopupMenuItem(
-                          value: _LiveMatchAction.abandon,
-                          child: Row(
-                            children: [
-                              Icon(Icons.flag_outlined, size: 18),
-                              SizedBox(width: 10),
-                              Text('Abandon match'),
-                            ],
-                          ),
-                        ),
-                      ],
-                      icon: const Icon(Icons.flag_outlined),
-                    ),
-                  ],
-                ),
                 if (_matchPaused) ...[
                   const SizedBox(height: 8),
                   Container(
@@ -4672,9 +4786,9 @@ class _ScoringScreenState extends State<ScoringScreen> {
                     ),
                   ),
                 ],
-                SizedBox(height: compact ? 10 : 18),
+                SizedBox(height: compact ? 8 : 14),
                 Container(
-                  padding: EdgeInsets.all(compact ? 14 : 20),
+                  padding: EdgeInsets.all(compact ? 8 : 12),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(20),
                     gradient: const LinearGradient(
@@ -4689,10 +4803,10 @@ class _ScoringScreenState extends State<ScoringScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.sports_cricket_rounded,
                             color: ClubColors.gold,
-                            size: 18,
+                            size: compact ? 16 : 18,
                           ),
                           Text(
                             '$_overs overs',
@@ -4705,7 +4819,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                           ),
                         ],
                       ),
-                      SizedBox(height: compact ? 8 : 16),
+                      SizedBox(height: compact ? 4 : 8),
                       Center(
                         child: Text(
                           _isSecondInnings ? 'SECOND INNINGS' : 'FIRST INNINGS',
@@ -4717,7 +4831,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                           ),
                         ),
                       ),
-                      SizedBox(height: compact ? 8 : 12),
+                      SizedBox(height: compact ? 4 : 8),
                       Row(
                         children: [
                           Expanded(
@@ -4726,7 +4840,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                                 ClubTeamLogo(
                                   name: _battingTeam,
                                   logoUrl: _teamLogoUrl(_battingTeam),
-                                  size: compact ? 30 : 38,
+                                  size: compact ? 26 : 34,
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
@@ -4734,9 +4848,9 @@ class _ScoringScreenState extends State<ScoringScreen> {
                                     _battingTeam,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       color: Colors.white,
-                                      fontSize: 16,
+                                      fontSize: compact ? 13 : 16,
                                       fontWeight: FontWeight.w900,
                                     ),
                                   ),
@@ -4752,7 +4866,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                               fontWeight: FontWeight.w900,
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          SizedBox(width: compact ? 4 : 8),
                           Expanded(
                             child: Row(
                               children: [
@@ -4762,9 +4876,9 @@ class _ScoringScreenState extends State<ScoringScreen> {
                                     textAlign: TextAlign.right,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       color: Colors.white,
-                                      fontSize: 16,
+                                      fontSize: compact ? 13 : 16,
                                       fontWeight: FontWeight.w900,
                                     ),
                                   ),
@@ -4773,54 +4887,56 @@ class _ScoringScreenState extends State<ScoringScreen> {
                                 ClubTeamLogo(
                                   name: _bowlingTeam,
                                   logoUrl: _teamLogoUrl(_bowlingTeam),
-                                  size: compact ? 30 : 38,
+                                  size: compact ? 26 : 34,
                                 ),
                               ],
                             ),
                           ),
                         ],
                       ),
-                      SizedBox(height: compact ? 12 : 18),
+                      SizedBox(height: compact ? 6 : 10),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _scoreLabel,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -1,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                'OVR $_oversText / $_overs',
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              if (_activePowerplayOvers > 0 &&
-                                  _balls ~/ 6 < _activePowerplayOvers) ...[
-                                const SizedBox(height: 3),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  'POWERPLAY · ${_activePowerplayOvers - _balls ~/ 6} OVERS LEFT',
-                                  style: const TextStyle(
-                                    color: ClubColors.gold,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.4,
+                                  _scoreLabel,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: compact ? 24 : 28,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: -1,
                                   ),
                                 ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'OVR $_oversText / $_overs',
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (_activePowerplayOvers > 0 &&
+                                    _balls ~/ 6 < _activePowerplayOvers) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'POWERPLAY · ${_activePowerplayOvers - _balls ~/ 6} OVERS LEFT',
+                                    style: const TextStyle(
+                                      color: ClubColors.gold,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                          const Spacer(),
+                          SizedBox(width: compact ? 8 : 16),
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
@@ -4879,11 +4995,11 @@ class _ScoringScreenState extends State<ScoringScreen> {
                     ],
                   ),
                 ),
-                SizedBox(height: compact ? 10 : 16),
+                SizedBox(height: compact ? 4 : 8),
                 ClubSurfaceCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 8 : 12,
+                    vertical: compact ? 3 : 6,
                   ),
                   child: Column(
                     children: [
@@ -4891,7 +5007,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                         'Batter',
                         const ['R', 'B', '4s', '6s', 'SR'],
                       ),
-                      const Divider(height: 12),
+                      Divider(height: compact ? 8 : 12),
                       _liveStatsRow(
                         '$_striker*',
                         [
@@ -4916,11 +5032,11 @@ class _ScoringScreenState extends State<ScoringScreen> {
                     ],
                   ),
                 ),
-                SizedBox(height: compact ? 8 : 12),
+                SizedBox(height: compact ? 4 : 8),
                 ClubSurfaceCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 8 : 12,
+                    vertical: compact ? 3 : 6,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -4941,7 +5057,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                           padding: EdgeInsets.zero,
                         ),
                       ),
-                      const Divider(height: 12),
+                      Divider(height: compact ? 8 : 12),
                       _liveStatsRow(
                         _currentBowler,
                         [
@@ -4956,7 +5072,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                     ],
                   ),
                 ),
-                SizedBox(height: compact ? 8 : 12),
+                SizedBox(height: compact ? 4 : 8),
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 2,
@@ -4973,7 +5089,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      SizedBox(height: compact ? 4 : 6),
                       SizedBox(
                         height: 30,
                         child: SingleChildScrollView(
@@ -5072,16 +5188,39 @@ class _ScoringScreenState extends State<ScoringScreen> {
                     ],
                   ),
                 ),
-                SizedBox(height: compact ? 8 : 12),
-                const Text(
-                  'Live scoring',
-                  style: TextStyle(
-                    color: ClubColors.ink,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                  ),
+                SizedBox(height: compact ? 4 : 8),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Live scoring',
+                        style: TextStyle(
+                          color: ClubColors.ink,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    PopupMenuButton<int>(
+                      key: const ValueKey('scorepad-column-selector'),
+                      tooltip: 'Scoring layout: $_scorepadColumns columns',
+                      onSelected: (columns) {
+                        setState(() => _scorepadColumns = columns);
+                        _notifyProgress();
+                      },
+                      itemBuilder: (context) => [
+                        for (final columns in [3, 4, 6])
+                          CheckedPopupMenuItem<int>(
+                            value: columns,
+                            checked: columns == _scorepadColumns,
+                            child: Text('$columns columns'),
+                          ),
+                      ],
+                      icon: const Icon(Icons.view_column_rounded),
+                    ),
+                  ],
                 ),
-                SizedBox(height: compact ? 6 : 10),
+                SizedBox(height: compact ? 4 : 8),
                 AbsorbPointer(
                   key: const ValueKey('live-scorepad-inputs'),
                   absorbing: _matchPaused,
@@ -5765,7 +5904,7 @@ class _QuickRunButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         child: Container(
           alignment: Alignment.center,
-          constraints: const BoxConstraints(minHeight: 42, minWidth: 52),
+          constraints: const BoxConstraints(minHeight: 42),
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           decoration: BoxDecoration(
             border: Border.all(

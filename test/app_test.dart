@@ -5,14 +5,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fearless_falcons/club_data.dart';
 import 'package:fearless_falcons/club_theme.dart';
+import 'package:fearless_falcons/core/team_configuration.dart';
 import 'package:fearless_falcons/main.dart';
+import 'package:fearless_falcons/screens/match_result_screen.dart';
+import 'package:fearless_falcons/screens/scoring_screen.dart';
+import 'package:fearless_falcons/widgets/club_widgets.dart';
+import 'test_helpers.dart';
+
+final _configuredTestTeam = jsonEncode(
+  TeamConfiguration.fromClubTeam(clubTeams.first).toStorageJson(),
+);
 
 void main() {
+  setUp(() async {
+    createTestDatabase();
+    SharedPreferences.setMockInitialValues({
+      'app_team_configuration': _configuredTestTeam,
+    });
+  });
+
   testWidgets('home dashboard presents the next match and club overview', (
     tester,
   ) async {
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
 
     expect(find.text('FEARLESS FALCONS'), findsOneWidget);
     expect(find.text('The season so far'), findsOneWidget);
@@ -41,9 +56,128 @@ void main() {
     expect(find.text('Won by 14 runs'), findsWidgets);
   });
 
-  testWidgets('home quick match opens the first setup step', (tester) async {
-    await tester.pumpWidget(const FearlessFalconsApp());
+  testWidgets('home app bar shows the team registered at startup', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'app_team_configuration': jsonEncode(
+        TeamConfiguration(
+          id: 'harbor-hawks',
+          name: 'Harbor Hawks',
+          shortName: 'HH',
+          players: const [],
+        ).toStorageJson(),
+      ),
+    });
+
+    await pumpAppThroughSplash(tester);
+
+    expect(find.text('Harbor Hawks'), findsOneWidget);
+    final teamIcon = tester.widget<ClubTeamLogo>(
+      find.byKey(const ValueKey('home-team-icon')),
+    );
+    expect(teamIcon.name, 'Harbor Hawks');
+    expect(find.text('HH'), findsOneWidget);
+  });
+
+  testWidgets('match result shows both innings and match information', (
+    tester,
+  ) async {
+    final fixture = ClubFixture(
+      opponent: 'Riverside Rangers',
+      venue: 'City Oval',
+      date: 'SAT, 11 OCT',
+      time: '10:30 AM',
+      competition: 'Autumn League · Final',
+      isHome: true,
+      homeTeamName: 'Harbor Hawks',
+      result: 'Won by 5 runs',
+      falconsScore: '160/6',
+      opponentScore: '155/9',
+      manOfTheMatch: 'Mira Khan',
+      inningsScorecards: const [
+        MatchInningsScorecard(
+          battingTeam: 'Harbor Hawks',
+          bowlingTeam: 'Riverside Rangers',
+          runs: 160,
+          wickets: 6,
+          balls: 120,
+          oversLimit: 20,
+          extras: 4,
+          batters: [
+            MatchBatterScore(
+              name: 'Ayaan Rahman',
+              runs: 62,
+              balls: 40,
+              fours: 7,
+              sixes: 2,
+              strikeRate: 155,
+              status: 'not out',
+            ),
+          ],
+          bowlers: [
+            MatchBowlerScore(
+              name: 'Imran Khan',
+              balls: 24,
+              runs: 31,
+              wickets: 2,
+            ),
+          ],
+        ),
+        MatchInningsScorecard(
+          battingTeam: 'Riverside Rangers',
+          bowlingTeam: 'Harbor Hawks',
+          runs: 155,
+          wickets: 9,
+          balls: 120,
+          oversLimit: 20,
+          extras: 5,
+          batters: [
+            MatchBatterScore(
+              name: 'Zain Malik',
+              runs: 48,
+              balls: 36,
+              fours: 4,
+              sixes: 1,
+              strikeRate: 133.3,
+              status: 'caught',
+            ),
+          ],
+          bowlers: [],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: MatchResultScreen(fixture: fixture)),
+    );
     await tester.pumpAndSettle();
+
+    expect(find.text('MATCH SCORECARD'), findsOneWidget);
+    expect(find.text('INNINGS SCORES'), findsOneWidget);
+    expect(find.text('Harbor Hawks · 1st innings'), findsOneWidget);
+    await tester.drag(
+      find.byType(CustomScrollView),
+      const Offset(0, -500),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Riverside Rangers · 2nd innings'), findsOneWidget);
+    expect(find.text('Ayaan Rahman · not out'), findsOneWidget);
+    expect(find.text('Zain Malik · caught'), findsOneWidget);
+    await tester.drag(
+      find.byType(CustomScrollView),
+      const Offset(0, -500),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('PLAYER OF THE MATCH'), findsOneWidget);
+    expect(find.text('Mira Khan'), findsOneWidget);
+    expect(find.text('MATCH DETAILS'), findsOneWidget);
+    expect(find.text('City Oval'), findsOneWidget);
+    expect(find.text('Autumn League · Final'), findsOneWidget);
+  });
+
+  testWidgets('home quick match opens the first setup step', (tester) async {
+    await pumpAppThroughSplash(tester);
 
     await tester.tap(find.text('Start quick match'));
     await tester.pumpAndSettle();
@@ -53,13 +187,324 @@ void main() {
     expect(find.text('Continue to players'), findsOneWidget);
   });
 
-  testWidgets('app reload restores the selected page with a live match', (
+  testWidgets('search and quick actions only appear on the home screen', (
+    tester,
+  ) async {
+    await pumpAppThroughSplash(tester);
+
+    expect(find.byTooltip('Search'), findsOneWidget);
+    expect(find.byTooltip('Quick actions'), findsOneWidget);
+
+    await tester.tap(find.text('Start quick match'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Search'), findsNothing);
+    expect(find.byTooltip('Quick actions'), findsNothing);
+
+    await tester.tap(find.byTooltip('Back to Home'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Search'), findsOneWidget);
+    expect(find.byTooltip('Quick actions'), findsOneWidget);
+  });
+
+  testWidgets('live scorepad supports 3, 4, and 6 columns on a phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    LiveMatchSummary? updatedMatch;
+    List<Widget> appBarActions = [];
+    ScoringScreen buildScoringScreen(
+      LiveMatchSummary? liveMatch,
+      ValueChanged<List<Widget>> onAppBarActionsChanged,
+    ) =>
+        ScoringScreen(
+          hostTeamId: selectedTeamId,
+          liveMatch: liveMatch,
+          onProgressChanged: (match) => updatedMatch = match,
+          onMatchCompleted: (_) {},
+          onViewAllMatches: () {},
+          onVisitorTeamChanged: () {},
+          onHostTeamConfigured: (_) async {},
+          onAppBarActionsChanged: onAppBarActionsChanged,
+        );
+
+    Widget buildScoringHost(LiveMatchSummary? liveMatch) => MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, updateHost) => Scaffold(
+              appBar: AppBar(
+                title: const Text('Score'),
+                actions: appBarActions,
+              ),
+              body: buildScoringScreen(
+                liveMatch,
+                (actions) => updateHost(
+                  () => appBarActions = actions,
+                ),
+              ),
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(
+      buildScoringHost(
+        const LiveMatchSummary(
+          title: 'Friendly Match',
+          opponent: 'Riverside Rangers',
+          homeTeam: 'Fearless Falcons',
+          battingTeam: 'Fearless Falcons',
+          bowlingTeam: 'Riverside Rangers',
+          runs: 10,
+          wickets: 1,
+          balls: 12,
+          overs: 20,
+          venue: 'Falcon Ground',
+          date: 'Today',
+          time: '10:30 AM',
+          competition: 'Friendly',
+          isHome: true,
+          scoringState: {'scorepadColumns': 4},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Friendly Match'), findsNothing);
+    final scorecardAppBarAction = find.byKey(
+      const ValueKey('live-scorecard-appbar-action'),
+    );
+    final matchOptions = find.byKey(const ValueKey('live-match-options'));
+    expect(scorecardAppBarAction, findsOneWidget);
+    expect(matchOptions, findsOneWidget);
+    expect(tester.getTopLeft(scorecardAppBarAction).dy, lessThan(80));
+    expect(tester.getTopLeft(matchOptions).dy, lessThan(80));
+
+    final selector = find.byKey(const ValueKey('scorepad-column-selector'));
+    await tester.ensureVisible(selector);
+    final grid = find.byKey(const ValueKey('live-scorepad-grid'));
+    for (final columns in [3, 4, 6]) {
+      await tester.tap(selector);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('$columns columns'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<PopupMenuButton<int>>(selector).tooltip,
+        'Scoring layout: $columns columns',
+      );
+      expect(
+        (tester.widget<GridView>(grid).gridDelegate
+                as SliverGridDelegateWithFixedCrossAxisCount)
+            .crossAxisCount,
+        columns,
+      );
+      expect(updatedMatch?.scoringState?['scorepadColumns'], columns);
+      final exception = tester.takeException();
+      expect(exception, isNull, reason: '$exception');
+    }
+
+    await tester.pumpWidget(buildScoringHost(updatedMatch));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<PopupMenuButton<int>>(selector).tooltip,
+      'Scoring layout: 6 columns',
+    );
+  });
+
+  testWidgets('home settings update and persist appearance preferences', (
+    tester,
+  ) async {
+    await pumpAppThroughSplash(tester);
+
+    await tester.tap(find.byKey(const ValueKey('home-settings-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Color theme'), findsOneWidget);
+    expect(find.text('Theme mode'), findsOneWidget);
+    expect(find.text('Font style'), findsOneWidget);
+
+    await tester.tap(find.text('Forest'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('font-selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Serif').last);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -480));
+    await tester.pumpAndSettle();
+    expect(find.text('Text size'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -480));
+    await tester.pumpAndSettle();
+    expect(find.text('App icon & splash screen'), findsOneWidget);
+
+    final preferences = await SharedPreferences.getInstance();
+    final appearance = jsonDecode(
+      preferences.getString('app_appearance')!,
+    ) as Map<String, dynamic>;
+    expect(appearance['themeVariant'], 'forest');
+    expect(appearance['themeMode'], 'dark');
+    expect(appearance['font'], 'serif');
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-settings-button')), findsOneWidget);
+  });
+
+  testWidgets('first launch shows splash then the team setup wizard', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
 
-    await tester.pumpWidget(const FearlessFalconsApp());
+    await tester.pumpWidget(FearlessFalconsApp(localDatabase: testDatabase));
+    expect(
+      find.byKey(const ValueKey('startup-splash-artwork')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('startup-progress-bar')), findsOneWidget);
+    expect(find.textContaining('Developed by AR-Rony'), findsOneWidget);
     await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.text('Set up your team'), findsOneWidget);
+    expect(find.text('STEP 1 OF 2'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('setup-choose-team-logo')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('home-settings-button')), findsNothing);
+  });
+
+  testWidgets('skipping setup opens scoring and saves the host team', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+
+    await pumpAppThroughSplash(tester);
+    await tester.tap(find.byKey(const ValueKey('skip-team-setup')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Match scoring'), findsOneWidget);
+    expect(find.byKey(const ValueKey('scoring-host-team')), findsOneWidget);
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getBool('app_team_setup_skipped'), isTrue);
+    await tester.enterText(
+      find.byKey(const ValueKey('scoring-host-team')),
+      'Harbor Hawks',
+    );
+    await tester.ensureVisible(find.text('Choose opponent team'));
+    await tester.tap(find.byTooltip('Add visitor team'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).last,
+      'Riverside Rangers',
+    );
+    await tester.tap(find.text('Add team').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue to players'));
+    await tester.pumpAndSettle();
+
+    final savedTeam = jsonDecode(
+      preferences.getString('app_team_configuration')!,
+    ) as Map<String, dynamic>;
+    expect(savedTeam['team']['name'], 'Harbor Hawks');
+    expect(savedTeam['team']['players'], isEmpty);
+    expect(preferences.getBool('app_team_setup_skipped'), isNull);
+    expect(find.text('Add players'), findsOneWidget);
+  });
+
+  testWidgets('team setup saves configuration and skips wizard on next launch',
+      (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+
+    await pumpAppThroughSplash(tester);
+    expect(
+      find.byKey(const ValueKey('setup-choose-team-logo')),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('setup-team-name')),
+      'Harbor Hawks',
+    );
+    await tester.tap(find.text('Continue to squad'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('setup-player-name-0')),
+      'Ayaan Rahman',
+    );
+    await tester.tap(find.text('Add player (1/18)'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('setup-player-name-1')),
+      'Mira Khan',
+    );
+    await tester.tap(find.text('Finish setup'));
+    await tester.pumpAndSettle();
+
+    final settingsButton = find.byKey(
+      const ValueKey('home-settings-button'),
+      skipOffstage: false,
+    );
+    expect(tester.widget<IconButton>(settingsButton).onPressed, isNotNull);
+    expect(tester.getRect(settingsButton).isEmpty, isFalse);
+    await tester.tap(settingsButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Set up your team'), findsNothing);
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getString('app_team_configuration'), isNotNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
+    final restoredSettingsButton = find.byKey(
+      const ValueKey('home-settings-button'),
+      skipOffstage: false,
+    );
+    expect(
+      tester.widget<IconButton>(restoredSettingsButton).onPressed,
+      isNotNull,
+    );
+    expect(tester.getRect(restoredSettingsButton).isEmpty, isFalse);
+    expect(find.text('Set up your team'), findsNothing);
+    expect(activeClubTeam.name, 'Harbor Hawks');
+    expect(
+      activeClubTeam.members.map((player) => player.name),
+      containsAll(['Ayaan Rahman', 'Mira Khan']),
+    );
+  });
+
+  test('team configuration preserves its selected logo', () {
+    const logoData = 'data:image/jpeg;base64,dGVzdA==';
+    final team = TeamConfiguration(
+      id: 'logo-team',
+      name: 'Logo Team',
+      shortName: 'LT',
+      logoUrl: logoData,
+      players: const [],
+    );
+
+    final restored = TeamConfiguration.fromStorageJson(
+      team.toStorageJson(),
+    );
+
+    expect(restored.logoUrl, logoData);
+    expect(restored.toClubTeam().logoUrl, logoData);
+  });
+
+  testWidgets('app reload restores the selected page with a live match', (
+    tester,
+  ) async {
+    await pumpAppThroughSplash(tester);
 
     final statsNav = find.byWidgetPredicate(
       (widget) => widget is NavigationDestination && widget.label == 'Stats',
@@ -94,8 +539,7 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
 
     expect(
         tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
@@ -119,8 +563,7 @@ void main() {
       selectedTeamId = previousSelectedTeamId;
     });
 
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
     await tester.tap(find.text('Start quick match'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add visitor team'));
@@ -281,8 +724,7 @@ void main() {
       selectedTeamId = previousSelectedTeamId;
     });
 
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
 
     await tester.tap(find.text('Start quick match'));
     await tester.pumpAndSettle();
@@ -346,8 +788,7 @@ void main() {
   });
 
   testWidgets('score screen all-matches button opens matches', (tester) async {
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
 
     final scoreNav = find.byWidgetPredicate(
       (widget) => widget is NavigationDestination && widget.label == 'Score',
@@ -366,8 +807,7 @@ void main() {
   testWidgets('score setup supports custom cricket series lengths', (
     tester,
   ) async {
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
 
     final scoreNav = find.byWidgetPredicate(
       (widget) => widget is NavigationDestination && widget.label == 'Score',
@@ -402,11 +842,10 @@ void main() {
       },
     );
 
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
 
     final fixturesNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Fixtures',
+      (widget) => widget is NavigationDestination && widget.label == 'Matches',
     );
     await tester.tap(fixturesNav);
     await tester.pumpAndSettle();
@@ -484,11 +923,10 @@ void main() {
       () => clubTeams.removeWhere((team) => !existingTeamIds.contains(team.id)),
     );
 
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
 
     final fixturesNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Fixtures',
+      (widget) => widget is NavigationDestination && widget.label == 'Matches',
     );
     await tester.tap(fixturesNav);
     await tester.pumpAndSettle();
@@ -568,6 +1006,23 @@ void main() {
     await tester.tap(find.text('Save award'));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('nav-home')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('latest-result-card')));
+    await tester.pumpAndSettle();
+    expect(find.text('INNINGS SCORES'), findsOneWidget);
+    expect(find.textContaining('1st innings'), findsOneWidget);
+    await tester.drag(
+      find.byType(CustomScrollView),
+      const Offset(0, -600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2nd innings'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-score')));
+    await tester.pumpAndSettle();
+
     expect(find.text('Series match complete'), findsOneWidget);
     expect(find.text('Series match 1 of 2 complete'), findsOneWidget);
     expect(find.text('MAN OF THE MATCH'), findsOneWidget);
@@ -583,8 +1038,7 @@ void main() {
   testWidgets('squad can be searched and player profiles opened', (
     tester,
   ) async {
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
 
     final teamsNav = find.byWidgetPredicate(
       (widget) => widget is NavigationDestination && widget.label == 'Teams',
@@ -606,11 +1060,10 @@ void main() {
   testWidgets('fixtures and stats controls switch their selected content', (
     tester,
   ) async {
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
 
     final fixturesNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Fixtures',
+      (widget) => widget is NavigationDestination && widget.label == 'Matches',
     );
     await tester.tap(fixturesNav);
     await tester.pumpAndSettle();
@@ -646,8 +1099,7 @@ void main() {
       () => clubTeams.removeWhere((team) => !existingTeamIds.contains(team.id)),
     );
 
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
 
     final scoreNav = find.byWidgetPredicate(
       (widget) => widget is NavigationDestination && widget.label == 'Score',
@@ -682,8 +1134,7 @@ void main() {
       () => clubTeams.removeWhere((team) => !existingTeamIds.contains(team.id)),
     );
 
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
     final scoreNav = find.byWidgetPredicate(
       (widget) => widget is NavigationDestination && widget.label == 'Score',
     );
@@ -710,8 +1161,7 @@ void main() {
       () => clubTeams.removeWhere((team) => !existingTeamIds.contains(team.id)),
     );
 
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
     await tester.tap(find.text('Start quick match'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add visitor team'));
@@ -756,17 +1206,15 @@ void main() {
   testWidgets('continue scoring preserves the active batter and bowler', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
     final existingTeamIds = clubTeams.map((team) => team.id).toSet();
     addTearDown(
       () => clubTeams.removeWhere((team) => !existingTeamIds.contains(team.id)),
     );
 
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
 
     final fixturesNav = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Fixtures',
+      (widget) => widget is NavigationDestination && widget.label == 'Matches',
     );
     await tester.tap(fixturesNav);
     await tester.pumpAndSettle();
@@ -834,8 +1282,7 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
     await tester.tap(find.text('Continue scoring'));
     await tester.pumpAndSettle();
 
@@ -899,11 +1346,10 @@ void main() {
       () => clubTeams.removeWhere((team) => !existingTeamIds.contains(team.id)),
     );
 
-    await tester.pumpWidget(const FearlessFalconsApp());
-    await tester.pumpAndSettle();
+    await pumpAppThroughSplash(tester);
 
     final fixturesNav2 = find.byWidgetPredicate(
-      (widget) => widget is NavigationDestination && widget.label == 'Fixtures',
+      (widget) => widget is NavigationDestination && widget.label == 'Matches',
     );
     await tester.tap(fixturesNav2);
     await tester.pumpAndSettle();
@@ -970,6 +1416,9 @@ void main() {
     await tester.tap(find.text('Continue scoring'));
     await tester.pumpAndSettle();
     expect(find.text('Quick scoring'), findsOneWidget);
+    expect(find.text('Friendly Match'), findsNothing);
+    expect(find.byTooltip('View full scorecard'), findsOneWidget);
+    expect(find.byTooltip('Match options'), findsOneWidget);
     expect(find.text('1'), findsWidgets);
 
     await tester.ensureVisible(find.text('WD'));

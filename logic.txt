@@ -1,0 +1,34 @@
+Implement only the cricket match scoring logic for the existing app. Do NOT modify or create any UI.
+
+Build the scoring engine according to the latest applicable ICC Playing Conditions and MCC Laws of Cricket.
+
+Requirements:
+
+- Process every delivery as a validated ball-by-ball scoring event.
+- Correctly calculate team score, wickets, overs and extras.
+- Support runs: 0–6 and any number of completed runs.
+- Support Wide, No-ball, Bye, Leg-bye and Penalty runs.
+- Correctly determine legal vs illegal deliveries and over-ball count.
+- Support all standard dismissal types and their scoring consequences.
+- Correctly handle Run Out, including runs completed before the wicket.
+- Correctly handle wickets on no-balls and wides according to the applicable rules.
+- Correctly calculate batter runs, balls faced, 4s, 6s and strike rate.
+- Correctly calculate bowler overs, maidens, runs conceded, wickets, wides and no-balls.
+- Correctly update striker/non-striker after every delivery, run, wicket and completed over.
+- Correctly handle boundary runs and boundary-related scoring rules.
+- Correctly handle over completion and strike rotation.
+- Correctly handle innings completion, target/chase, winning margin and match result.
+- Support innings with declarations, forfeits and other applicable match-ending conditions where required.
+- Provide a reliable Undo/Reverse mechanism that restores the exact previous match state.
+- Maintain complete immutable ball-by-ball event history.
+- Prevent invalid scoring events and inconsistent match states.
+- Keep Test, ODI, T20/T20I and custom/club rules configurable; do not hard-code format-specific assumptions.
+- Keep all scoring rules in a centralized domain/service layer, completely independent of UI and database.
+- Make state transitions deterministic and transaction-safe.
+
+Create comprehensive unit tests for normal deliveries and edge cases, especially:
+Wide, No-ball, Bye, Leg-bye, multiple runs, boundaries, run-out after completed runs, wicket on illegal delivery, strike rotation, over completion, maiden overs, bowler statistics, innings completion, target calculation and Undo.
+
+Use official ICC Playing Conditions and MCC Laws as the rule source. Do not invent or simplify cricket rules. Document the rule reference for every non-obvious scoring decision.
+
+Do not change the existing UI.

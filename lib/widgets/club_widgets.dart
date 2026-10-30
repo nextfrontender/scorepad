@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../club_theme.dart';
@@ -55,6 +57,7 @@ class ClubTeamLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = logoUrl.trim();
+    final colorScheme = Theme.of(context).colorScheme;
     final initials = name
         .trim()
         .split(RegExp(r'\s+'))
@@ -63,41 +66,56 @@ class ClubTeamLogo extends StatelessWidget {
         .map((part) => part[0].toUpperCase())
         .join();
 
+    Widget initialsFallback() => Text(
+          initials.isEmpty ? '?' : initials,
+          style: TextStyle(
+            color: colorScheme.onSurface,
+            fontSize: size * 0.32,
+            fontWeight: FontWeight.w900,
+          ),
+        );
+
+    Widget logo;
+    if (url.isEmpty) {
+      logo = initialsFallback();
+    } else if (url.startsWith('data:image/')) {
+      try {
+        final separator = url.indexOf(',');
+        if (separator < 0) {
+          logo = initialsFallback();
+        } else {
+          logo = Image.memory(
+            base64Decode(url.substring(separator + 1)),
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => Center(child: initialsFallback()),
+          );
+        }
+      } on FormatException {
+        logo = initialsFallback();
+      }
+    } else {
+      logo = Image.network(
+        url,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Center(child: initialsFallback()),
+      );
+    }
+
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: ClubColors.surface,
+        color: colorScheme.surface,
         shape: BoxShape.circle,
-        border: Border.all(color: ClubColors.line),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
       alignment: Alignment.center,
-      child: url.isEmpty
-          ? Text(
-              initials.isEmpty ? '?' : initials,
-              style: TextStyle(
-                color: ClubColors.ink,
-                fontSize: size * 0.32,
-                fontWeight: FontWeight.w900,
-              ),
-            )
-          : Image.network(
-              url,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Center(
-                child: Text(
-                  initials.isEmpty ? '?' : initials,
-                  style: TextStyle(
-                    color: ClubColors.ink,
-                    fontSize: size * 0.32,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ),
+      child: logo,
     );
   }
 }
@@ -116,6 +134,7 @@ class ClubPageHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -125,8 +144,8 @@ class ClubPageHeading extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  color: ClubColors.ink,
+                style: TextStyle(
+                  color: colorScheme.onSurface,
                   fontSize: 28,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.7,
@@ -135,8 +154,8 @@ class ClubPageHeading extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: const TextStyle(
-                  color: ClubColors.muted,
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
                   fontSize: 13,
                   height: 1.4,
                 ),
@@ -167,17 +186,33 @@ class ClubSectionHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              color: ClubColors.ink,
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.25,
-            ),
+          child: Row(
+            children: [
+              Container(
+                width: 3,
+                height: 19,
+                decoration: BoxDecoration(
+                  color: ClubColors.goldDark,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.25,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         if (actionLabel != null)
@@ -221,12 +256,13 @@ class ClubSurfaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: ClubColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: ClubColors.line),
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.outlineVariant),
         boxShadow: [
           BoxShadow(
             color: ClubColors.ink.withValues(alpha: 0.035),

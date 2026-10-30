@@ -1,0 +1,311 @@
+import 'package:flutter/material.dart';
+
+import '../club_theme.dart';
+import '../core/app_appearance.dart';
+import '../widgets/club_widgets.dart';
+
+class AppSettingsScreen extends StatefulWidget {
+  const AppSettingsScreen({
+    super.key,
+    required this.appearance,
+    required this.onAppearanceChanged,
+  });
+
+  final AppAppearance appearance;
+  final Future<void> Function(AppAppearance) onAppearanceChanged;
+
+  @override
+  State<AppSettingsScreen> createState() => _AppSettingsScreenState();
+}
+
+class _AppSettingsScreenState extends State<AppSettingsScreen> {
+  late AppAppearance _appearance = widget.appearance;
+  bool _saving = false;
+
+  Future<void> _apply(AppAppearance appearance) async {
+    setState(() {
+      _appearance = appearance;
+      _saving = true;
+    });
+    try {
+      await widget.onAppearanceChanged(appearance);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Could not save settings. Please try again.'),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Settings'),
+        actions: [
+          if (_saving)
+            const Padding(
+              padding: EdgeInsets.only(right: 20),
+              child: Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          children: [
+            const ClubPageHeading(
+              title: 'Your clubhouse',
+              subtitle: 'Personalize how Fearless Falcons looks and feels.',
+            ),
+            const SizedBox(height: 20),
+            _SettingsSection(
+              title: 'Color theme',
+              subtitle: 'Choose an accent palette for app controls.',
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: ClubThemeVariant.values.map((variant) {
+                  final selected = _appearance.themeVariant == variant;
+                  final color = _themeColor(variant);
+                  return ChoiceChip(
+                    key: ValueKey('theme-${variant.name}'),
+                    avatar: CircleAvatar(
+                      radius: 8,
+                      backgroundColor: color,
+                    ),
+                    label: Text(_themeLabel(variant)),
+                    selected: selected,
+                    onSelected: (_) => _apply(
+                      _appearance.copyWith(themeVariant: variant),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 14),
+            _SettingsSection(
+              title: 'Theme mode',
+              subtitle: 'Follow your device or choose light/dark appearance.',
+              child: SegmentedButton<ThemeMode>(
+                key: const ValueKey('theme-mode-selector'),
+                segments: const [
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    icon: Icon(Icons.settings_suggest_outlined),
+                    label: Text('System'),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    icon: Icon(Icons.light_mode_outlined),
+                    label: Text('Light'),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    icon: Icon(Icons.dark_mode_outlined),
+                    label: Text('Dark'),
+                  ),
+                ],
+                selected: {_appearance.themeMode},
+                onSelectionChanged: (values) => _apply(
+                  _appearance.copyWith(themeMode: values.first),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            _SettingsSection(
+              title: 'Font style',
+              subtitle: 'Use a built-in style; no font download is needed.',
+              child: DropdownButtonFormField<ClubFont>(
+                key: const ValueKey('font-selector'),
+                initialValue: _appearance.font,
+                decoration: const InputDecoration(
+                  labelText: 'Font family',
+                  border: OutlineInputBorder(),
+                ),
+                items: ClubFont.values
+                    .map(
+                      (font) => DropdownMenuItem(
+                        value: font,
+                        child: Text(_fontLabel(font)),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (font) {
+                  if (font != null) {
+                    _apply(_appearance.copyWith(font: font));
+                  }
+                },
+              ),
+            ),
+            const SizedBox(height: 14),
+            _SettingsSection(
+              title: 'Text size',
+              subtitle: 'Adjust text across the app.',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text('A'),
+                      Expanded(
+                        child: Slider(
+                          key: const ValueKey('text-scale-slider'),
+                          min: 0.85,
+                          max: 1.3,
+                          divisions: 9,
+                          value: _appearance.textScale,
+                          label: '${(_appearance.textScale * 100).round()}%',
+                          onChanged: (scale) => setState(
+                            () => _appearance =
+                                _appearance.copyWith(textScale: scale),
+                          ),
+                          onChangeEnd: (scale) => _apply(
+                            _appearance.copyWith(textScale: scale),
+                          ),
+                        ),
+                      ),
+                      const Text(
+                        'A',
+                        style: TextStyle(fontSize: 20),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    'Preview text · ${(_appearance.textScale * 100).round()}%',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            _BrandingPreview(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Color _themeColor(ClubThemeVariant variant) => switch (variant) {
+        ClubThemeVariant.classic => ClubColors.green,
+        ClubThemeVariant.forest => ClubColors.ink,
+        ClubThemeVariant.ocean => const Color(0xFF25658A),
+      };
+
+  static String _themeLabel(ClubThemeVariant variant) => switch (variant) {
+        ClubThemeVariant.classic => 'Falcons',
+        ClubThemeVariant.forest => 'Forest',
+        ClubThemeVariant.ocean => 'Ocean',
+      };
+
+  static String _fontLabel(ClubFont font) => switch (font) {
+        ClubFont.system => 'System',
+        ClubFont.serif => 'Serif',
+        ClubFont.monospace => 'Monospace',
+      };
+}
+
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({
+    required this.title,
+    required this.subtitle,
+    required this.child,
+  });
+
+  final String title;
+  final String subtitle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 14),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BrandingPreview extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsSection(
+      title: 'App icon & splash screen',
+      subtitle: 'Platform-specific app icon sizes are generated from this art.',
+      child: Column(
+        children: [
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.asset(
+                  'assets/images/fearless_falcons_app_icon.jpg',
+                  key: const ValueKey('settings-app-icon-preview'),
+                  width: 56,
+                  height: 56,
+                  fit: BoxFit.cover,
+                  semanticLabel: 'Fearless Falcons app icon',
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Launcher icon preview',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.asset(
+              'assets/images/fearless_falcons_splash.jpg',
+              width: 150,
+              height: 300,
+              fit: BoxFit.cover,
+              semanticLabel: 'Fearless Falcons Scorepad splash screen artwork',
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Splash artwork used at startup.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+}

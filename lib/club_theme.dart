@@ -1,55 +1,82 @@
 import 'package:flutter/material.dart';
 
+import 'core/app_appearance.dart';
+
 abstract final class ClubColors {
-  static const ink = Color(0xFF101B2A);
-  static const inkSoft = Color(0xFF1A2A3E);
-  static const gold = Color(0xFFE8B95B);
-  static const goldDark = Color(0xFFB88527);
-  static const paper = Color(0xFFF5F4F0);
+  static const ink = Color(0xFF063B28);
+  static const inkSoft = Color(0xFF0B5638);
+  static const gold = Color(0xFF76D33F);
+  static const goldDark = Color(0xFF278A3D);
+  static const paper = Color(0xFFF5F6F2);
   static const surface = Color(0xFFFFFFFF);
-  static const muted = Color(0xFF7F8995);
-  static const line = Color(0xFFE9E8E3);
-  static const green = Color(0xFF2F785C);
+  static const muted = Color(0xFF6D7B72);
+  static const line = Color(0xFFE2E9E1);
+  static const green = Color(0xFF168A3F);
   static const red = Color(0xFFB9544B);
 }
 
-ThemeData buildClubTheme() {
+Color _seedFor(ClubThemeVariant variant) => switch (variant) {
+      ClubThemeVariant.classic => ClubColors.green,
+      ClubThemeVariant.forest => ClubColors.ink,
+      ClubThemeVariant.ocean => const Color(0xFF25658A),
+    };
+
+ThemeData buildClubTheme({
+  ClubThemeVariant variant = ClubThemeVariant.classic,
+  Brightness brightness = Brightness.light,
+  ClubFont font = ClubFont.system,
+}) {
+  final seed = _seedFor(variant);
+  final isDark = brightness == Brightness.dark;
   final colorScheme = ColorScheme.fromSeed(
-    seedColor: ClubColors.ink,
-    brightness: Brightness.light,
-    primary: ClubColors.ink,
-    secondary: ClubColors.gold,
-    surface: ClubColors.surface,
+    seedColor: seed,
+    brightness: brightness,
+    primary: isDark ? const Color(0xFF8BE34F) : seed,
+    secondary: isDark ? const Color(0xFF9CCDB5) : ClubColors.goldDark,
   );
 
   return ThemeData(
     useMaterial3: true,
     colorScheme: colorScheme,
-    iconTheme: const IconThemeData(color: ClubColors.ink),
+    brightness: brightness,
+    fontFamily: switch (font) {
+      ClubFont.system => null,
+      ClubFont.serif => 'serif',
+      ClubFont.monospace => 'monospace',
+    },
+    iconTheme: IconThemeData(color: colorScheme.primary),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
-        foregroundColor: WidgetStatePropertyAll(ClubColors.ink),
+        foregroundColor: WidgetStatePropertyAll(colorScheme.primary),
       ),
     ),
-    scaffoldBackgroundColor: ClubColors.paper,
-    appBarTheme: const AppBarTheme(
-      backgroundColor: ClubColors.paper,
-      foregroundColor: ClubColors.ink,
+    scaffoldBackgroundColor:
+        isDark ? const Color(0xFF081E17) : ClubColors.paper,
+    dividerColor: isDark ? const Color(0xFF294538) : ClubColors.line,
+    cardTheme: CardThemeData(
+      color: colorScheme.surface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: isDark ? const Color(0xFF081E17) : ClubColors.paper,
+      foregroundColor: colorScheme.onSurface,
       elevation: 0,
       centerTitle: false,
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: ClubColors.surface,
-      indicatorColor: ClubColors.gold.withValues(alpha: 0.2),
-      iconTheme: const WidgetStatePropertyAll(
-        IconThemeData(color: ClubColors.ink),
+      backgroundColor: colorScheme.surface,
+      indicatorColor: colorScheme.secondary.withValues(alpha: 0.2),
+      iconTheme: WidgetStatePropertyAll(
+        IconThemeData(color: colorScheme.onSurface),
       ),
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
           fontSize: 11,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          color: selected ? ClubColors.ink : ClubColors.muted,
+          color:
+              selected ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
         );
       }),
     ),

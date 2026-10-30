@@ -8,19 +8,23 @@ class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
     required this.onNavigate,
+    required this.onOpenStats,
     required this.nextFixture,
     required this.onContinueScoring,
     required this.onStartScoring,
     required this.onStartQuickMatch,
+    required this.onViewResult,
     this.liveMatch,
     this.latestResult,
     this.recentMatches = const [],
   });
 
   final ValueChanged<int> onNavigate;
+  final VoidCallback onOpenStats;
   final VoidCallback onContinueScoring;
   final ValueChanged<ClubFixture> onStartScoring;
   final VoidCallback onStartQuickMatch;
+  final ValueChanged<ClubFixture> onViewResult;
   final ClubFixture nextFixture;
   final LiveMatchSummary? liveMatch;
   final ClubFixture? latestResult;
@@ -37,8 +41,6 @@ class HomeScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _WelcomeHeader(onTap: () => onNavigate(1)),
-              const SizedBox(height: 26),
               if (liveMatch != null)
                 _LiveMatchCard(
                   match: liveMatch!,
@@ -70,13 +72,16 @@ class HomeScreen extends StatelessWidget {
               ],
               if (latestResult != null) ...[
                 const SizedBox(height: 16),
-                _LatestResultCard(fixture: latestResult!),
+                _LatestResultCard(
+                  fixture: latestResult!,
+                  onTap: () => onViewResult(latestResult!),
+                ),
               ],
               const SizedBox(height: 26),
               ClubSectionHeading(
                 title: 'The season so far',
                 actionLabel: 'Full stats',
-                onAction: () => onNavigate(3),
+                onAction: onOpenStats,
               ),
               const SizedBox(height: 12),
               const _SeasonSnapshot(),
@@ -98,7 +103,10 @@ class HomeScreen extends StatelessWidget {
                 ...recentMatches.take(3).map(
                       (fixture) => Padding(
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: _RecentMatchCard(fixture: fixture),
+                        child: _RecentMatchCard(
+                          fixture: fixture,
+                          onTap: () => onViewResult(fixture),
+                        ),
                       ),
                     ),
               const SizedBox(height: 26),
@@ -108,7 +116,10 @@ class HomeScreen extends StatelessWidget {
                 onAction: () => onNavigate(1),
               ),
               const SizedBox(height: 12),
-              _ClubLinks(onNavigate: onNavigate),
+              _ClubLinks(
+                onNavigate: onNavigate,
+                onOpenStats: onOpenStats,
+              ),
               const SizedBox(height: 12),
               const Center(
                 child: Text(
@@ -224,97 +235,54 @@ class _LiveMatchCard extends StatelessWidget {
 }
 
 class _LatestResultCard extends StatelessWidget {
-  const _LatestResultCard({required this.fixture});
+  const _LatestResultCard({required this.fixture, required this.onTap});
 
   final ClubFixture fixture;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClubSurfaceCard(
-      child: Row(
-        children: [
-          const Icon(Icons.flag_rounded, color: ClubColors.goldDark),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'LATEST RESULT',
-                  style: TextStyle(
-                    color: ClubColors.goldDark,
-                    fontSize: 9,
-                    letterSpacing: 0.8,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'vs ${fixture.opponent} · ${fixture.result}',
-                  style: const TextStyle(
-                    color: ClubColors.ink,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WelcomeHeader extends StatelessWidget {
-  const _WelcomeHeader({required this.onTap});
-
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        const ClubMark(),
-        const SizedBox(width: 12),
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('latest-result-card'),
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: ClubSurfaceCard(
+          child: Row(
             children: [
-              Text(
-                'FEARLESS FALCONS',
-                style: TextStyle(
-                  color: ClubColors.goldDark,
-                  fontSize: 10,
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w800,
+              const Icon(Icons.flag_rounded, color: ClubColors.goldDark),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'LATEST RESULT',
+                      style: TextStyle(
+                        color: ClubColors.goldDark,
+                        fontSize: 9,
+                        letterSpacing: 0.8,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'vs ${fixture.opponent} · ${fixture.result}',
+                      style: const TextStyle(
+                        color: ClubColors.ink,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              SizedBox(height: 3),
-              Text(
-                'Clubhouse',
-                style: TextStyle(
-                  color: ClubColors.ink,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                ),
-              ),
+              const Icon(Icons.chevron_right_rounded, color: ClubColors.muted),
             ],
           ),
         ),
-        IconButton(
-          onPressed: onTap,
-          tooltip: 'Open squad',
-          style: IconButton.styleFrom(
-            backgroundColor: ClubColors.surface,
-            foregroundColor: ClubColors.ink,
-            fixedSize: const Size(44, 44),
-            side: const BorderSide(color: ClubColors.line),
-          ),
-          icon: const Icon(Icons.person_outline_rounded),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -674,9 +642,10 @@ class _SnapshotCard extends StatelessWidget {
 }
 
 class _RecentMatchCard extends StatelessWidget {
-  const _RecentMatchCard({required this.fixture});
+  const _RecentMatchCard({required this.fixture, required this.onTap});
 
   final ClubFixture fixture;
+  final VoidCallback onTap;
 
   Color get _resultColor {
     final result = fixture.result?.toLowerCase() ?? '';
@@ -708,12 +677,7 @@ class _RecentMatchCard extends StatelessWidget {
       child: InkWell(
         key: ValueKey('recent-match-card-${fixture.opponent}'),
         borderRadius: BorderRadius.circular(20),
-        onTap: () => showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Colors.transparent,
-          builder: (_) => _MatchScorecardSheet(fixture: fixture),
-        ),
+        onTap: onTap,
         child: ClubSurfaceCard(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -831,252 +795,6 @@ class _RecentMatchCard extends StatelessWidget {
   }
 }
 
-class _MatchScorecardSheet extends StatelessWidget {
-  const _MatchScorecardSheet({required this.fixture});
-
-  final ClubFixture fixture;
-
-  Color get _resultColor {
-    final result = fixture.result?.toLowerCase() ?? '';
-    if (result.contains('won')) return ClubColors.green;
-    if (result.contains('lost')) return ClubColors.red;
-    return ClubColors.goldDark;
-  }
-
-  String _scoreForTeam(String? score, String teamName) {
-    final value = score?.trim();
-    if (value == null || value.isEmpty) return '—';
-    if (value.toLowerCase().startsWith(teamName.toLowerCase())) {
-      return value.substring(teamName.length).trim();
-    }
-    return value;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final result = fixture.result?.trim();
-    return SafeArea(
-      top: false,
-      child: Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
-        ),
-        decoration: const BoxDecoration(
-          color: ClubColors.paper,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: ClubColors.line,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'MATCH SCORECARD',
-                      style: TextStyle(
-                        color: ClubColors.goldDark,
-                        fontSize: 11,
-                        letterSpacing: 1.1,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    tooltip: 'Close scorecard',
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              Text(
-                fixture.competition,
-                style: const TextStyle(
-                  color: ClubColors.ink,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                '${fixture.date} · ${fixture.time}',
-                style: const TextStyle(
-                  color: ClubColors.muted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 18),
-              ClubSurfaceCard(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'INNINGS SCORES',
-                      style: TextStyle(
-                        color: ClubColors.muted,
-                        fontSize: 10,
-                        letterSpacing: 0.8,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _RecentMatchTeamRow(
-                      name: fixture.homeTeamName,
-                      score: _scoreForTeam(
-                          fixture.falconsScore, fixture.homeTeamName),
-                      highlighted:
-                          fixture.result?.toLowerCase().contains('won') == true,
-                    ),
-                    const SizedBox(height: 10),
-                    _RecentMatchTeamRow(
-                      name: fixture.opponent,
-                      score: _scoreForTeam(
-                          fixture.opponentScore, fixture.opponent),
-                      highlighted:
-                          fixture.result?.toLowerCase().contains('lost') ==
-                              true,
-                    ),
-                    if (result != null && result.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.only(top: 12),
-                        decoration: const BoxDecoration(
-                          border:
-                              Border(top: BorderSide(color: ClubColors.line)),
-                        ),
-                        child: Text(
-                          result,
-                          style: TextStyle(
-                            color: _resultColor,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'MATCH DETAILS',
-                style: TextStyle(
-                  color: ClubColors.ink,
-                  fontSize: 12,
-                  letterSpacing: 0.8,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ClubSurfaceCard(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                child: Column(
-                  children: [
-                    _MatchDetailRow(
-                      icon: Icons.groups_outlined,
-                      label: 'Fixture',
-                      value: fixture.isHome
-                          ? '${fixture.homeTeamName} vs ${fixture.opponent}'
-                          : '${fixture.opponent} vs ${fixture.homeTeamName}',
-                    ),
-                    _MatchDetailRow(
-                      icon: Icons.location_on_outlined,
-                      label: 'Venue',
-                      value: fixture.venue,
-                    ),
-                    _MatchDetailRow(
-                      icon: Icons.event_outlined,
-                      label: 'Date',
-                      value: fixture.date,
-                    ),
-                    _MatchDetailRow(
-                      icon: Icons.schedule_rounded,
-                      label: 'Time',
-                      value: fixture.time,
-                    ),
-                    _MatchDetailRow(
-                      icon: Icons.emoji_events_outlined,
-                      label: 'Competition',
-                      value: fixture.competition,
-                      isLast: true,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MatchDetailRow extends StatelessWidget {
-  const _MatchDetailRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.isLast = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final bool isLast;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 11),
-      decoration: isLast
-          ? null
-          : const BoxDecoration(
-              border: Border(bottom: BorderSide(color: ClubColors.line)),
-            ),
-      child: Row(
-        children: [
-          Icon(icon, color: ClubColors.goldDark, size: 17),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 82,
-            child: Text(
-              label,
-              style: const TextStyle(color: ClubColors.muted, fontSize: 11),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: const TextStyle(
-                color: ClubColors.ink,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _RecentMatchTeamRow extends StatelessWidget {
   const _RecentMatchTeamRow({
     required this.name,
@@ -1147,9 +865,13 @@ class _RecentMatchTeamRow extends StatelessWidget {
 }
 
 class _ClubLinks extends StatelessWidget {
-  const _ClubLinks({required this.onNavigate});
+  const _ClubLinks({
+    required this.onNavigate,
+    required this.onOpenStats,
+  });
 
   final ValueChanged<int> onNavigate;
+  final VoidCallback onOpenStats;
 
   @override
   Widget build(BuildContext context) {
@@ -1169,7 +891,7 @@ class _ClubLinks extends StatelessWidget {
             title: 'Season stats',
             subtitle: 'Numbers that matter',
             icon: Icons.bar_chart_rounded,
-            onTap: () => onNavigate(3),
+            onTap: onOpenStats,
           ),
         ),
       ],

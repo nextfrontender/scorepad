@@ -10,9 +10,13 @@ class SquadScreen extends StatefulWidget {
   const SquadScreen({
     super.key,
     required this.onTeamSelected,
+    required this.onOpenStats,
+    required this.onTeamUpdated,
   });
 
   final ValueChanged<String> onTeamSelected;
+  final VoidCallback onOpenStats;
+  final Future<void> Function(ClubTeam team) onTeamUpdated;
 
   @override
   State<SquadScreen> createState() => _SquadScreenState();
@@ -88,24 +92,14 @@ class _SquadScreenState extends State<SquadScreen> {
                 ClubPageHeading(
                   title: 'Teams',
                   subtitle: 'Manage the club roster and match-ready squads.',
-                  trailing: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 8,
+                  trailing: IconButton(
+                    tooltip: 'Season stats',
+                    onPressed: widget.onOpenStats,
+                    style: IconButton.styleFrom(
+                      foregroundColor: ClubColors.goldDark,
+                      backgroundColor: ClubColors.gold.withValues(alpha: 0.15),
                     ),
-                    decoration: BoxDecoration(
-                      color: ClubColors.gold.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '${clubTeams.length} TEAMS',
-                      style: const TextStyle(
-                        color: ClubColors.goldDark,
-                        fontSize: 9,
-                        letterSpacing: 0.7,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
+                    icon: const Icon(Icons.insights_rounded),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -402,7 +396,24 @@ class _SquadScreenState extends State<SquadScreen> {
     nameController.dispose();
     shortController.dispose();
     logoController.dispose();
-    if (shouldSave == true && mounted) setState(() {});
+    if (shouldSave == true && mounted) {
+      setState(() {});
+      await _saveTeamChanges(team ?? _currentTeam);
+    }
+  }
+
+  Future<void> _saveTeamChanges([ClubTeam? team]) async {
+    try {
+      await widget.onTeamUpdated(team ?? _currentTeam);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text('Could not save your team: $error')),
+          );
+      }
+    }
   }
 
   void _showAddMemberDialog() {
@@ -445,7 +456,8 @@ class _SquadScreenState extends State<SquadScreen> {
                         controller: nameController,
                         textInputAction: TextInputAction.next,
                         onSubmitted: (_) => roleFocus.requestFocus(),
-                        decoration: const InputDecoration(labelText: 'Full name'),
+                        decoration:
+                            const InputDecoration(labelText: 'Full name'),
                       ),
                       const SizedBox(height: 10),
                       TextField(
@@ -481,7 +493,7 @@ class _SquadScreenState extends State<SquadScreen> {
                         focusNode: fullBioFocus,
                         controller: fullBioController,
                         textInputAction: TextInputAction.done,
-                        onSubmitted: (_) {
+                        onSubmitted: (_) async {
                           final name = nameController.text.trim();
                           if (name.isEmpty) {
                             nameFocus.requestFocus();
@@ -509,6 +521,7 @@ class _SquadScreenState extends State<SquadScreen> {
                           );
                           _currentTeam.members.add(member);
                           if (mounted) setState(() {});
+                          await _saveTeamChanges();
                           setDialogState(resetForm);
                         },
                         maxLines: 4,
@@ -533,7 +546,7 @@ class _SquadScreenState extends State<SquadScreen> {
                   child: const Text('Cancel'),
                 ),
                 FilledButton(
-                  onPressed: () {
+                  onPressed: () async {
                     final name = nameController.text.trim();
                     if (name.isEmpty) {
                       nameFocus.requestFocus();
@@ -561,6 +574,7 @@ class _SquadScreenState extends State<SquadScreen> {
                     );
                     _currentTeam.members.add(member);
                     if (mounted) setState(() {});
+                    await _saveTeamChanges();
                     setDialogState(resetForm);
                   },
                   child: const Text('Save player'),
@@ -630,7 +644,7 @@ class _SquadScreenState extends State<SquadScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () {
+              onPressed: () async {
                 final index = _currentTeam.members.indexWhere(
                   (member) =>
                       member.name == player.name &&
@@ -669,6 +683,7 @@ class _SquadScreenState extends State<SquadScreen> {
                 );
                 if (mounted) setState(() {});
                 Navigator.pop(context);
+                await _saveTeamChanges();
               },
               child: const Text('Save changes'),
             ),

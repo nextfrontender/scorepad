@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cricket Club local database",
+  "type": "object",
+  "required": ["schemaVersion", "updatedAt", "collections", "outbox"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "collections": {
+      "type": "object",
+      "description": "Collection name -> record ID -> local record envelope",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": { "$ref": "#/$defs/record" }
+      }
+    },
+    "outbox": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/outboxOperation" }
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": ["id", "collection", "createdAt", "updatedAt", "version", "deleted", "syncStatus", "data"],
+      "properties": {
+        "id": { "type": "string" },
+        "collection": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "version": { "type": "integer", "minimum": 1 },
+        "deleted": { "type": "boolean" },
+        "syncStatus": { "enum": ["pending", "synced"] },
+        "data": { "type": "object" }
+      }
+    },
+    "outboxOperation": {
+      "type": "object",
+      "required": ["id", "collection", "entityId", "operation", "version", "payload", "status", "attempts"],
+      "properties": {
+        "id": { "type": "string" },
+        "collection": { "type": "string" },
+        "entityId": { "type": "string" },
+        "operation": { "enum": ["upsert", "delete"] },
+        "version": { "type": "integer", "minimum": 1 },
+        "payload": { "$ref": "#/$defs/record" },
+        "status": { "enum": ["pending", "failed"] },
+        "attempts": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}
