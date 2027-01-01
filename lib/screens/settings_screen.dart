@@ -262,47 +262,116 @@ class _BrandingPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _SettingsSection(
-      title: 'App icon & splash screen',
-      subtitle: 'Platform-specific app icon sizes are generated from this art.',
+      title: 'App branding & assets',
+      subtitle: 'Official Fearless Falcons logo, wordmark, and score sheet artwork.',
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: Image.asset(
-                  'assets/images/fearless_falcons_app_icon.jpg',
+                  'assets/images/main_logo_512.png',
                   key: const ValueKey('settings-app-icon-preview'),
                   width: 56,
                   height: 56,
                   fit: BoxFit.cover,
                   semanticLabel: 'Fearless Falcons app icon',
+                  errorBuilder: (_, __, ___) => Image.asset(
+                    'assets/images/fearless_falcons_app_icon.jpg',
+                    key: const ValueKey('settings-app-icon-preview'),
+                    width: 56,
+                    height: 56,
+                    fit: BoxFit.cover,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  'Launcher icon preview',
-                  style: Theme.of(context).textTheme.bodyMedium,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Fearless Falcons App Logo',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '512x512 rounded launcher artwork',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: ClubColors.ink,
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Image.asset(
-              'assets/images/fearless_falcons_splash.jpg',
-              width: 150,
-              height: 300,
-              fit: BoxFit.cover,
-              semanticLabel: 'Fearless Falcons Scorepad splash screen artwork',
+              'assets/images/wordmark.png',
+              height: 36,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
           Text(
-            'Splash artwork used at startup.',
-            style: Theme.of(context).textTheme.bodySmall,
+            'Score Sheet Visuals',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.asset(
+                        'assets/images/score_sheet_light.png',
+                        height: 120,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Light Mode',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.asset(
+                        'assets/images/score_sheet_dark.png',
+                        height: 120,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Dark Mode',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),

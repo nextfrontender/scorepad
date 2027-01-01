@@ -10,7 +10,6 @@ import 'package:fearless_falcons/core/team_configuration.dart';
 import 'package:fearless_falcons/main.dart';
 import 'package:fearless_falcons/screens/match_result_screen.dart';
 import 'package:fearless_falcons/screens/scoring_screen.dart';
-import 'package:fearless_falcons/widgets/club_widgets.dart';
 import 'test_helpers.dart';
 
 final _configuredTestTeam = jsonEncode(
@@ -25,60 +24,14 @@ void main() {
     });
   });
 
-  testWidgets('home dashboard presents the next match and club overview', (
-    tester,
-  ) async {
+  testWidgets('app opens on the live scoring flow', (tester) async {
     await pumpAppThroughSplash(tester);
 
-    expect(find.text('FEARLESS FALCONS'), findsOneWidget);
-    expect(find.text('The season so far'), findsOneWidget);
-    expect(find.text('RIVERSIDE\nRANGERS'), findsOneWidget);
-    expect(find.text('80.0%'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Recent Matches'));
-    expect(find.text('RESULT').first, findsOneWidget);
-    expect(find.text('Fearless Falcons'), findsWidgets);
-    expect(find.text('Westfield Warriors'), findsOneWidget);
-    expect(find.text('162/7'), findsOneWidget);
-    expect(find.text('148/9'), findsOneWidget);
-    expect(find.text('Autumn League · Round 5'), findsOneWidget);
-    expect(find.text('Falcon Ground · SAT, 03 OCT'), findsOneWidget);
-    expect(find.text('Won by 14 runs'), findsOneWidget);
-
-    await tester.tap(
-        find.byKey(const ValueKey('recent-match-card-Westfield Warriors')));
-    await tester.pumpAndSettle();
-    expect(find.text('MATCH SCORECARD'), findsOneWidget);
-    expect(find.text('INNINGS SCORES'), findsOneWidget);
-    expect(find.text('MATCH DETAILS'), findsOneWidget);
-    expect(find.text('SAT, 03 OCT · 10:30 AM'), findsOneWidget);
-    expect(find.text('Falcon Ground'), findsOneWidget);
-    expect(find.text('Autumn League · Round 5'), findsWidgets);
-    expect(find.text('Won by 14 runs'), findsWidgets);
-  });
-
-  testWidgets('home app bar shows the team registered at startup', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({
-      'app_team_configuration': jsonEncode(
-        TeamConfiguration(
-          id: 'harbor-hawks',
-          name: 'Harbor Hawks',
-          shortName: 'HH',
-          players: const [],
-        ).toStorageJson(),
-      ),
-    });
-
-    await pumpAppThroughSplash(tester);
-
-    expect(find.text('Harbor Hawks'), findsOneWidget);
-    final teamIcon = tester.widget<ClubTeamLogo>(
-      find.byKey(const ValueKey('home-team-icon')),
-    );
-    expect(teamIcon.name, 'Harbor Hawks');
-    expect(find.text('HH'), findsOneWidget);
+    expect(find.text('Fearless Falcons Scorepad'), findsOneWidget);
+    expect(find.text('Match scoring'), findsOneWidget);
+    expect(find.text('1 / 4'), findsOneWidget);
+    expect(find.byTooltip('Quick actions'), findsNothing);
+    expect(find.byTooltip('Search'), findsNothing);
   });
 
   testWidgets('match result shows both innings and match information', (
@@ -154,9 +107,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('MATCH SCORECARD'), findsOneWidget);
-    expect(find.byTooltip('Download match result PDF'), findsOneWidget);
-    expect(find.text('MATCH DETAILS'), findsOneWidget);
+    expect(find.text('Match summary'), findsOneWidget);
+    expect(find.byTooltip('Share match scorecard'), findsOneWidget);
+    expect(find.text('Match details'), findsOneWidget);
     expect(find.text('PLAYER OF THE MATCH'), findsOneWidget);
     expect(find.text('Mira Khan'), findsOneWidget);
     expect(find.text('City Oval'), findsOneWidget);
@@ -166,7 +119,7 @@ void main() {
       const Offset(0, -400),
     );
     await tester.pumpAndSettle();
-    expect(find.text('INNINGS SCORES'), findsOneWidget);
+    expect(find.text('Innings scorecards'), findsOneWidget);
     expect(find.text('Harbor Hawks · 1st innings'), findsOneWidget);
     await tester.drag(
       find.byType(CustomScrollView),
@@ -214,7 +167,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Download match result PDF'));
+    await tester.tap(find.byTooltip('Share match scorecard'));
     await tester.pumpAndSettle();
 
     expect(calls.map((call) => call.method), ['sharePdf']);
@@ -225,34 +178,16 @@ void main() {
     );
   });
 
-  testWidgets('home quick match opens the first setup step', (tester) async {
+  testWidgets('match setup is the only app destination', (tester) async {
     await pumpAppThroughSplash(tester);
 
-    await tester.tap(find.text('Start quick match'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('STEP 1 OF 4'), findsOneWidget);
+    expect(find.text('1 / 4'), findsOneWidget);
     expect(find.text('Match setup'), findsOneWidget);
     expect(find.text('Continue to players'), findsOneWidget);
-  });
-
-  testWidgets('search and quick actions only appear on the home screen', (
-    tester,
-  ) async {
-    await pumpAppThroughSplash(tester);
-
-    expect(find.byTooltip('Search'), findsOneWidget);
-    expect(find.byTooltip('Quick actions'), findsOneWidget);
-
-    await tester.tap(find.text('Start quick match'));
-    await tester.pumpAndSettle();
-
     expect(find.byTooltip('Search'), findsNothing);
     expect(find.byTooltip('Quick actions'), findsNothing);
-
-    await tapClubSection(tester, 'Home');
-    expect(find.byTooltip('Search'), findsOneWidget);
-    expect(find.byTooltip('Quick actions'), findsOneWidget);
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.byType(NavigationBar), findsNothing);
   });
 
   testWidgets('live scorepad supports 3, 4, and 6 columns on a phone', (
@@ -274,7 +209,6 @@ void main() {
           liveMatch: liveMatch,
           onProgressChanged: (match) => updatedMatch = match,
           onMatchCompleted: (_) {},
-          onViewAllMatches: () {},
           onVisitorTeamChanged: () {},
           onHostTeamConfigured: (_) async {},
           onAppBarActionsChanged: onAppBarActionsChanged,
@@ -1262,7 +1196,7 @@ void main() {
     await tester.tap(find.text('Continue scoring'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Live scoring'), findsOneWidget);
+    expect(find.text('Fearless Falcons Scorepad'), findsOneWidget);
     expect(find.text(activeBatter), findsOneWidget);
     expect(find.text(openingBowlerName), findsOneWidget);
     expect(find.text('1/0'), findsOneWidget);
@@ -1277,7 +1211,7 @@ void main() {
     await tester.tap(find.text('Continue scoring'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Live scoring'), findsOneWidget);
+    expect(find.text('Fearless Falcons Scorepad'), findsOneWidget);
     expect(find.text(activeBatter), findsOneWidget);
     expect(find.text(openingBowlerName), findsOneWidget);
     expect(find.text('1/0'), findsOneWidget);

@@ -25,7 +25,7 @@ class HomeScreen extends StatelessWidget {
   final ValueChanged<ClubFixture> onStartScoring;
   final VoidCallback onStartQuickMatch;
   final ValueChanged<ClubFixture> onViewResult;
-  final ClubFixture nextFixture;
+  final ClubFixture? nextFixture;
   final LiveMatchSummary? liveMatch;
   final ClubFixture? latestResult;
   final List<ClubFixture> recentMatches;
@@ -46,10 +46,31 @@ class HomeScreen extends StatelessWidget {
                   match: liveMatch!,
                   onTap: onContinueScoring,
                 )
-              else
+              else if (nextFixture != null)
                 _NextMatchCard(
-                  fixture: nextFixture,
-                  onTap: () => onStartScoring(nextFixture),
+                  fixture: nextFixture!,
+                  onTap: () => onStartScoring(nextFixture!),
+                )
+              else
+                const ClubSurfaceCard(
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.event_available_rounded,
+                        color: ClubColors.goldDark,
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'No upcoming match is scheduled yet.',
+                          style: TextStyle(
+                            color: ClubColors.muted,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               if (liveMatch == null) ...[
                 const SizedBox(height: 12),
@@ -84,7 +105,7 @@ class HomeScreen extends StatelessWidget {
                 onAction: onOpenStats,
               ),
               const SizedBox(height: 12),
-              const _SeasonSnapshot(),
+              _SeasonSnapshot(recentMatches: recentMatches),
               const SizedBox(height: 26),
               ClubSectionHeading(
                 title: 'Recent Matches',
@@ -120,16 +141,22 @@ class HomeScreen extends StatelessWidget {
                 onNavigate: onNavigate,
                 onOpenStats: onOpenStats,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               const Center(
-                child: Text(
-                  'FEARLESS BY NATURE  •  UNITED BY THE GAME',
-                  style: TextStyle(
-                    color: ClubColors.muted,
-                    fontSize: 9,
-                    letterSpacing: 1.25,
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Column(
+                  children: [
+                    ClubWordmark(height: 22),
+                    SizedBox(height: 6),
+                    Text(
+                      'FEARLESS BY NATURE  •  UNITED BY THE GAME',
+                      style: TextStyle(
+                        color: ClubColors.muted,
+                        fontSize: 9,
+                        letterSpacing: 1.25,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -545,43 +572,59 @@ class _BallWatermark extends StatelessWidget {
 }
 
 class _SeasonSnapshot extends StatelessWidget {
-  const _SeasonSnapshot();
+  const _SeasonSnapshot({required this.recentMatches});
+
+  final List<ClubFixture> recentMatches;
 
   @override
   Widget build(BuildContext context) {
-    final matchesPlayed = autumnLeagueResults.length;
-    final matchesWon = autumnLeagueWins;
-    final winRate = matchesPlayed == 0
-        ? '—'
-        : '${(matchesWon / matchesPlayed * 100).toStringAsFixed(1)}%';
+    final stats = calculateTeamSeasonStats(recentMatches);
+    final nrrColor = stats.netRunRate >= 0 ? ClubColors.green : ClubColors.red;
 
-    return Row(
+    return Column(
       children: [
-        Expanded(
-          child: _SnapshotCard(
-            value: matchesPlayed.toString().padLeft(2, '0'),
-            label: 'MATCHES',
-            icon: Icons.sports_cricket_rounded,
-            accent: ClubColors.goldDark,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: _SnapshotCard(
+                value: stats.played.toString().padLeft(2, '0'),
+                label: 'MATCHES',
+                icon: Icons.sports_cricket_rounded,
+                accent: ClubColors.goldDark,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _SnapshotCard(
+                value: stats.won.toString().padLeft(2, '0'),
+                label: 'WINS',
+                icon: Icons.emoji_events_outlined,
+                accent: ClubColors.green,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _SnapshotCard(
-            value: matchesWon.toString().padLeft(2, '0'),
-            label: 'WINS',
-            icon: Icons.emoji_events_outlined,
-            accent: ClubColors.green,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _SnapshotCard(
-            value: winRate,
-            label: 'WIN RATE',
-            icon: Icons.trending_up_rounded,
-            accent: ClubColors.ink,
-          ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _SnapshotCard(
+                value: stats.winPercentage,
+                label: 'WIN RATE',
+                icon: Icons.trending_up_rounded,
+                accent: ClubColors.ink,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _SnapshotCard(
+                value: stats.formattedNrr,
+                label: 'NET RUN RATE (NRR)',
+                icon: Icons.leaderboard_rounded,
+                accent: nrrColor,
+              ),
+            ),
+          ],
         ),
       ],
     );

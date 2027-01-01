@@ -7,7 +7,14 @@ import '../widgets/club_widgets.dart';
 enum _StatType { batting, bowling }
 
 class StatsScreen extends StatefulWidget {
-  const StatsScreen({super.key});
+  const StatsScreen({
+    super.key,
+    this.results,
+    this.players,
+  });
+
+  final List<ClubFixture>? results;
+  final List<ClubPlayer>? players;
 
   @override
   State<StatsScreen> createState() => _StatsScreenState();
@@ -16,16 +23,21 @@ class StatsScreen extends StatefulWidget {
 class _StatsScreenState extends State<StatsScreen> {
   _StatType _statType = _StatType.batting;
 
-  int get _matchesPlayed => autumnLeagueResults.length;
+  List<ClubFixture> get _results => widget.results ?? recentFixtures;
+  List<ClubPlayer> get _players => widget.players ?? clubPlayers;
 
-  int get _matchesWon => autumnLeagueWins;
+  int get _matchesPlayed => _results.length;
+
+  int get _matchesWon => _results
+      .where((fixture) => fixture.result?.startsWith('Won') ?? false)
+      .length;
 
   String get _winRate => _matchesPlayed == 0
       ? '—'
       : '${(_matchesWon / _matchesPlayed * 100).toStringAsFixed(1)}%';
 
   String get _topScore {
-    final scores = autumnLeagueResults
+    final scores = _results
         .map((fixture) => fixture.falconsScore)
         .whereType<String>()
         .toList()
@@ -34,7 +46,7 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 
   List<ClubPlayer> get _leaders {
-    final players = clubPlayers.where(
+    final players = _players.where(
       (player) =>
           _statType == _StatType.batting ? player.runs > 0 : player.wickets > 0,
     );
@@ -55,6 +67,7 @@ class _StatsScreenState extends State<StatsScreen> {
         : _statType == _StatType.batting
             ? leaders.first.runs.toDouble()
             : leaders.first.wickets.toDouble();
+    final teamStats = calculateTeamSeasonStats(_results);
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -74,6 +87,8 @@ class _StatsScreenState extends State<StatsScreen> {
                 matchesWon: _matchesWon,
                 matchesPlayed: _matchesPlayed,
               ),
+              const SizedBox(height: 14),
+              _CricHeroesStandingsCard(stats: teamStats),
               const SizedBox(height: 24),
               SegmentedButton<_StatType>(
                 segments: const [
@@ -145,15 +160,6 @@ class _StatsScreenState extends State<StatsScreen> {
                 winRate: _winRate,
                 topScore: _topScore,
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'Season totals are illustrative sample data for this prototype.',
-                style: TextStyle(
-                  color: ClubColors.muted,
-                  fontSize: 10,
-                  height: 1.4,
-                ),
-              ),
             ],
           ),
         ),
@@ -197,7 +203,7 @@ class _TeamSeasonCard extends StatelessWidget {
               SizedBox(width: 11),
               Expanded(
                 child: Text(
-                  '2026  ·  AUTUMN LEAGUE',
+                  'CLUB SEASON',
                   style: TextStyle(
                     color: ClubColors.gold,
                     fontSize: 9,
@@ -635,6 +641,120 @@ class _MetricTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CricHeroesStandingsCard extends StatelessWidget {
+  const _CricHeroesStandingsCard({required this.stats});
+
+  final TeamSeasonStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final nrrColor = stats.netRunRate >= 0 ? ClubColors.green : ClubColors.red;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: ClubColors.ink,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: ClubColors.ink.withValues(alpha: 0.15),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.leaderboard_rounded, color: ClubColors.gold, size: 18),
+              const SizedBox(width: 8),
+              const Text(
+                'CRICHEROES STANDINGS & NRR',
+                style: TextStyle(
+                  color: ClubColors.gold,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: nrrColor.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: nrrColor.withValues(alpha: 0.4)),
+                ),
+                child: Text(
+                  'NRR ${stats.formattedNrr}',
+                  style: TextStyle(
+                    color: nrrColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Divider(color: Colors.white12, height: 1),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _StandingsColumn(label: 'P', value: '${stats.played}'),
+              _StandingsColumn(label: 'W', value: '${stats.won}'),
+              _StandingsColumn(label: 'L', value: '${stats.lost}'),
+              _StandingsColumn(label: 'T/NR', value: '${stats.tied + stats.noResult}'),
+              _StandingsColumn(label: 'PTS', value: '${stats.points}', isHighlight: true),
+              _StandingsColumn(label: 'WIN %', value: stats.winPercentage),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StandingsColumn extends StatelessWidget {
+  const _StandingsColumn({
+    required this.label,
+    required this.value,
+    this.isHighlight = false,
+  });
+
+  final String label;
+  final String value;
+  final bool isHighlight;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: isHighlight ? ClubColors.gold : Colors.white60,
+            fontSize: 9,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.5,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            color: isHighlight ? ClubColors.gold : Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      ],
     );
   }
 }
