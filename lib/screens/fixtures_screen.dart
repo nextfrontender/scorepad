@@ -176,6 +176,10 @@ class _FixturesScreenState extends State<FixturesScreen> {
                 const SizedBox(height: 7),
                 const _SeasonNote(),
               ] else ...[
+                if (_selectedTab == _MatchTab.results && widget.results.isNotEmpty)
+                  _CricHeroesNrrCard(
+                    stats: calculateTeamSeasonStats(widget.results),
+                  ),
                 ClubSectionHeading(
                   title: _selectedTab == _MatchTab.upcoming
                       ? 'Autumn league'
@@ -873,6 +877,71 @@ class _SeasonNote extends StatelessWidget {
                 color: ClubColors.muted,
                 fontSize: 11,
                 height: 1.45,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CricHeroesNrrCard extends StatelessWidget {
+  const _CricHeroesNrrCard({required this.stats});
+
+  final TeamSeasonStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final nrrColor = stats.netRunRate >= 0 ? ClubColors.green : ClubColors.red;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: ClubColors.ink,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.leaderboard_rounded, color: ClubColors.gold, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'NET RUN RATE (NRR)',
+                  style: TextStyle(
+                    color: ClubColors.gold,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${stats.played} Played · ${stats.won} Won · ${stats.points} Pts',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: nrrColor.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: nrrColor.withValues(alpha: 0.4)),
+            ),
+            child: Text(
+              'NRR ${stats.formattedNrr}',
+              style: TextStyle(
+                color: nrrColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
               ),
             ),
           ),

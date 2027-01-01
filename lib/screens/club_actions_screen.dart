@@ -303,6 +303,7 @@ class _AddTeamWizardState extends State<AddTeamWizard> {
       onBack: _step == 0 ? null : () => setState(() => _step = 0),
       onNext: _step == 0 ? _next : _finish,
       actionLabel: _step == 0 ? 'Continue' : 'Add team',
+      error: _error,
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
         child: _step == 0
@@ -378,7 +379,6 @@ class _AddTeamWizardState extends State<AddTeamWizard> {
                 ],
               ),
       ),
-      error: _error,
     );
   }
 }
@@ -462,6 +462,7 @@ class _ScheduleWizardState extends State<ScheduleWizard> {
       onBack: _step == 0 ? null : () => setState(() => _step = 0),
       onNext: _step == 0 ? _continue : _finish,
       actionLabel: _step == 0 ? 'Choose teams' : 'Create',
+      error: _error,
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
         child: _step == 0
@@ -500,7 +501,6 @@ class _ScheduleWizardState extends State<ScheduleWizard> {
                 ],
               ),
       ),
-      error: _error,
     );
   }
 
@@ -525,7 +525,7 @@ class _ScheduleWizardState extends State<ScheduleWizard> {
     ];
     final selected = items.any((item) => item.value == value) ? value : null;
     return DropdownButtonFormField<String>(
-      value: selected,
+      initialValue: selected,
       isExpanded: true,
       decoration: InputDecoration(
         labelText: label,
@@ -551,6 +551,11 @@ class _FixtureWizardState extends State<FixtureWizard> {
   final _venue = TextEditingController();
   final _date = TextEditingController();
   final _time = TextEditingController(text: '10:30 AM');
+  final _overs = TextEditingController(text: '20');
+  final _powerplay = TextEditingController(text: '6');
+  final _maxWickets = TextEditingController(text: '10');
+  bool _superSubAvailable = true;
+  String _ballType = 'Tape Tennis';
   int _step = 0;
   String? _error;
 
@@ -561,17 +566,28 @@ class _FixtureWizardState extends State<FixtureWizard> {
     _venue.dispose();
     _date.dispose();
     _time.dispose();
+    _overs.dispose();
+    _powerplay.dispose();
+    _maxWickets.dispose();
     super.dispose();
   }
 
   void _continue() {
-    if (_opponent.text.trim().isEmpty) {
-      setState(() => _error = 'Enter the opponent team.');
-      return;
+    if (_step == 0) {
+      if (_opponent.text.trim().isEmpty) {
+        setState(() => _error = 'Enter the opponent team.');
+        return;
+      }
+    } else if (_step == 1) {
+      final oversVal = int.tryParse(_overs.text.trim());
+      if (oversVal == null || oversVal < 1) {
+        setState(() => _error = 'Enter valid match overs.');
+        return;
+      }
     }
     setState(() {
       _error = null;
-      _step = 1;
+      _step++;
     });
   }
 
@@ -580,6 +596,9 @@ class _FixtureWizardState extends State<FixtureWizard> {
       setState(() => _error = 'Enter the venue and match date.');
       return;
     }
+    final oversVal = int.tryParse(_overs.text.trim()) ?? 20;
+    final powerplayVal = int.tryParse(_powerplay.text.trim()) ?? 6;
+    final wicketsVal = int.tryParse(_maxWickets.text.trim()) ?? 10;
     Navigator.of(context).pop(
       ClubFixture(
         opponent: _opponent.text.trim(),
@@ -590,45 +609,138 @@ class _FixtureWizardState extends State<FixtureWizard> {
             ? 'Friendly'
             : _competition.text.trim(),
         isHome: true,
+        overs: oversVal,
+        powerplayOvers: powerplayVal,
+        maxWickets: wicketsVal,
+        superSubAvailable: _superSubAvailable,
+        ballType: _ballType,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) => _WizardPage(
-        title: 'Add a match',
+        title: 'Setup Match',
         step: _step,
-        steps: const ['Opponent', 'Schedule'],
-        onBack: _step == 0 ? null : () => setState(() => _step = 0),
-        onNext: _step == 0 ? _continue : _finish,
-        actionLabel: _step == 0 ? 'Schedule match' : 'Add fixture',
+        steps: const ['Teams', 'Rules', 'Venue'],
+        onBack: _step == 0 ? null : () => setState(() => _step--),
+        onNext: _step == 2 ? _finish : _continue,
+        actionLabel: _step == 2 ? 'Start Match' : 'Continue',
+        error: _error,
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
-          child: _step == 0
-              ? Column(
-                  key: const ValueKey('fixture-opponent'),
-                  children: [
-                    _input(_opponent, 'Opponent team', Icons.groups_rounded),
-                    const SizedBox(height: 14),
-                    _input(
-                      _competition,
-                      'Competition',
-                      Icons.emoji_events_outlined,
+          child: switch (_step) {
+            0 => Column(
+                key: const ValueKey('cricheroes-match-teams'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: ClubColors.ink,
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                  ],
-                )
-              : Column(
-                  key: const ValueKey('fixture-schedule'),
-                  children: [
-                    _input(_venue, 'Venue', Icons.location_on_outlined),
-                    const SizedBox(height: 14),
-                    _input(_date, 'Date', Icons.calendar_month_rounded),
-                    const SizedBox(height: 14),
-                    _input(_time, 'Time', Icons.schedule_rounded),
-                  ],
-                ),
+                    child: Row(
+                      children: [
+                        const ClubMark(size: 38),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'HOST TEAM',
+                                style: TextStyle(
+                                  color: ClubColors.gold,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                activeClubTeam.name,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _input(_opponent, 'Opponent team name', Icons.shield_rounded),
+                  const SizedBox(height: 14),
+                  _input(
+                    _competition,
+                    'Tournament / Series (Optional)',
+                    Icons.emoji_events_outlined,
+                  ),
+                ],
+              ),
+            1 => Column(
+                key: const ValueKey('cricheroes-match-rules'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Select Ball Type',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: ClubColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: ['Tape Tennis', 'Leather Ball', 'Heavy Tennis', 'Other']
+                        .map(
+                          (type) => ChoiceChip(
+                            label: Text(type),
+                            selected: _ballType == type,
+                            onSelected: (_) => setState(() => _ballType = type),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  _input(_overs, 'Overs per Innings', Icons.sports_cricket_rounded, numeric: true),
+                  const SizedBox(height: 14),
+                  _input(_powerplay, 'Powerplay Overs', Icons.bolt_rounded, numeric: true),
+                  const SizedBox(height: 14),
+                  _input(_maxWickets, 'Max Wickets', Icons.sports_baseball_rounded, numeric: true),
+                  const SizedBox(height: 14),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: ClubColors.paper,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: ClubColors.line),
+                    ),
+                    child: SwitchListTile(
+                      title: const Text('Super Sub Available', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                      subtitle: const Text('Allow tactical player substitution'),
+                      value: _superSubAvailable,
+                      onChanged: (val) => setState(() => _superSubAvailable = val),
+                    ),
+                  ),
+                ],
+              ),
+            _ => Column(
+                key: const ValueKey('cricheroes-match-venue'),
+                children: [
+                  _input(_venue, 'Ground / Venue Name', Icons.location_on_outlined),
+                  const SizedBox(height: 14),
+                  _input(_date, 'Match Date', Icons.calendar_month_rounded),
+                  const SizedBox(height: 14),
+                  _input(_time, 'Match Time', Icons.schedule_rounded),
+                ],
+              ),
+          },
         ),
-        error: _error,
       );
 }
 

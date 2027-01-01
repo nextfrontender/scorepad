@@ -17,11 +17,11 @@ void main() {
     });
   });
 
-  testWidgets('app loads the club dashboard', (tester) async {
+  testWidgets('app loads the live scoring setup', (tester) async {
     await pumpAppThroughSplash(tester);
 
-    expect(find.text('FEARLESS FALCONS'), findsOneWidget);
-    expect(find.text('The season so far'), findsOneWidget);
-    expect(find.text('RIVERSIDE\nRANGERS'), findsOneWidget);
+    expect(find.text('Fearless Falcons Scorepad'), findsOneWidget);
+    expect(find.text('Match scoring'), findsOneWidget);
+    expect(find.text('1 / 4'), findsOneWidget);
   });
 }

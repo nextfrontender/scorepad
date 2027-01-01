@@ -32,14 +32,15 @@ class MatchResultScreen extends StatelessWidget {
     final result = fixture.result?.trim();
     final resultColor = _resultColor(context);
     return Scaffold(
-      backgroundColor: ClubColors.paper,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: CustomScrollView(
           slivers: [
             SliverAppBar(
               pinned: true,
-              backgroundColor: ClubColors.paper,
-              title: const Text('MATCH SCORECARD'),
+              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+              surfaceTintColor: Colors.transparent,
+              title: const Text('Match summary'),
               leading: IconButton(
                 tooltip: 'Back',
                 onPressed: () => Navigator.of(context).maybePop(),
@@ -47,14 +48,9 @@ class MatchResultScreen extends StatelessWidget {
               ),
               actions: [
                 IconButton(
-                  tooltip: 'Download match result PDF',
+                  tooltip: 'Share match scorecard',
                   onPressed: () => _exportPdf(context),
                   icon: const Icon(Icons.picture_as_pdf_rounded),
-                ),
-                IconButton(
-                  tooltip: 'Close match details',
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(Icons.close_rounded),
                 ),
               ],
             ),
@@ -76,11 +72,11 @@ class MatchResultScreen extends StatelessWidget {
                     _PlayerOfTheMatch(name: fixture.manOfTheMatch!.trim()),
                     const SizedBox(height: 18),
                   ],
-                  const ClubSectionHeading(title: 'MATCH DETAILS'),
+                  const ClubSectionHeading(title: 'Match details'),
                   const SizedBox(height: 10),
                   _MatchInformation(fixture: fixture),
                   const SizedBox(height: 18),
-                  const ClubSectionHeading(title: 'INNINGS SCORES'),
+                  const ClubSectionHeading(title: 'Innings scorecards'),
                   const SizedBox(height: 10),
                   if (fixture.inningsScorecards.isEmpty)
                     _SummaryScorecard(
@@ -110,8 +106,78 @@ class MatchResultScreen extends StatelessWidget {
   }
 
   Future<void> _exportPdf(BuildContext context) async {
+    final choice = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: ClubColors.paper,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Download Match PDF',
+                style: TextStyle(
+                  color: ClubColors.ink,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Choose your preferred PDF scorecard format.',
+                style: TextStyle(color: ClubColors.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 18),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: ClubColors.gold.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.picture_as_pdf_rounded,
+                      color: ClubColors.goldDark),
+                ),
+                title: const Text('Scoresheet Summary PDF',
+                    style: TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: const Text(
+                    'Official BCB scoresheet template with filled match data'),
+                onTap: () => Navigator.pop(context, true),
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: ClubColors.ink.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.description_rounded,
+                      color: ClubColors.ink),
+                ),
+                title: const Text('Full Scorecard PDF',
+                    style: TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: const Text(
+                    'Comprehensive multi-page text and table report'),
+                onTap: () => Navigator.pop(context, false),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (choice == null || !context.mounted) return;
+
     try {
-      final bytes = await MatchResultPdf.build(fixture);
+      final bytes = choice
+          ? await MatchResultPdf.buildSummary(fixture)
+          : await MatchResultPdf.buildFull(fixture);
       final fileNamePart = fixture.opponent
           .toLowerCase()
           .replaceAll(RegExp(r'[^a-z0-9]+'), '-')

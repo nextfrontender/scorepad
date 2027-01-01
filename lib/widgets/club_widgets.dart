@@ -14,29 +14,68 @@ class ClubMark extends StatelessWidget {
     return Container(
       width: size,
       height: size,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: ClubColors.ink,
         borderRadius: BorderRadius.circular(size * 0.32),
         border: Border.all(color: ClubColors.gold.withValues(alpha: 0.5)),
       ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(
-            Icons.shield_outlined,
-            color: ClubColors.gold,
-            size: size * 0.76,
-          ),
-          Text(
-            'F',
-            style: TextStyle(
-              color: ClubColors.surface,
-              fontSize: size * 0.38,
-              fontWeight: FontWeight.w900,
-              height: 1,
+      child: Image.asset(
+        'assets/images/main_logo_512.png',
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Stack(
+          alignment: Alignment.center,
+          children: [
+            Icon(
+              Icons.shield_outlined,
+              color: ClubColors.gold,
+              size: size * 0.76,
             ),
-          ),
-        ],
+            Text(
+              'F',
+              style: TextStyle(
+                color: ClubColors.surface,
+                fontSize: size * 0.38,
+                fontWeight: FontWeight.w900,
+                height: 1,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ClubWordmark extends StatelessWidget {
+  const ClubWordmark({
+    super.key,
+    this.height = 28,
+    this.useAppVariant = false,
+  });
+
+  final double height;
+  final bool useAppVariant;
+
+  @override
+  Widget build(BuildContext context) {
+    final assetPath = useAppVariant
+        ? 'assets/images/wordmark_app.png'
+        : 'assets/images/wordmark.png';
+    return Image.asset(
+      assetPath,
+      height: height,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) => Text(
+        'FEARLESS FALCONS',
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurface,
+          fontSize: height * 0.6,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 1.2,
+        ),
       ),
     );
   }

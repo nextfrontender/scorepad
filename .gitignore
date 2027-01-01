@@ -6,6 +6,8 @@
 /build/
 /coverage/
 /android/.gradle/
+/android/key.properties
+/android/app/upload-keystore.jks
 /android/local.properties
 /android/Flutter/Generated.xcconfig
 /android/Flutter/flutter_export_environment.sh

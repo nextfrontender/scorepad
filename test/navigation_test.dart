@@ -6,8 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fearless_falcons/club_data.dart';
 import 'package:fearless_falcons/core/team_configuration.dart';
 import 'package:fearless_falcons/screens/scoring_screen.dart';
-import 'package:fearless_falcons/screens/squad_screen.dart';
-import 'package:fearless_falcons/screens/stats_screen.dart';
 
 import 'test_helpers.dart';
 
@@ -21,43 +19,27 @@ void main() {
     });
   });
 
-  testWidgets('club menu navigates sections without a bottom bar', (
+  testWidgets('app opens directly to live scoring without club navigation', (
     tester,
   ) async {
     await pumpAppThroughSplash(tester);
 
-    expect(find.byType(NavigationBar), findsNothing);
-    expect(find.byType(SquadScreen), findsNothing);
-    expect(find.byType(StatsScreen), findsNothing);
-
-    await tapClubSection(tester, 'Teams');
-    expect(find.byType(SquadScreen), findsOneWidget);
-
-    await tapClubSection(tester, 'Stats');
-    expect(find.byType(StatsScreen), findsOneWidget);
-
-    await tapClubSection(tester, 'Score');
+    expect(find.text('Fearless Falcons Scorepad'), findsOneWidget);
     expect(find.byType(ScoringScreen), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.byTooltip('Open club menu'), findsNothing);
     expect(find.text('1 / 4'), findsOneWidget);
   });
 
-  testWidgets('saved score tab migrates to the new navigation position', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({
-      'app_team_configuration': jsonEncode(
-        TeamConfiguration.fromClubTeam(clubTeams.first).toStorageJson(),
-      ),
-      'selected_tab_index': 3,
-      'selected_tab_layout_version': 2,
-    });
+  testWidgets('first launch goes straight to match setup', (tester) async {
+    SharedPreferences.setMockInitialValues({});
 
     await pumpAppThroughSplash(tester);
 
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Set up your team'), findsNothing);
+    expect(find.byType(ScoringScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('scoring-host-team')), findsOneWidget);
     expect(find.text('Match scoring'), findsOneWidget);
-    final preferences = await SharedPreferences.getInstance();
-    expect(preferences.getInt('selected_tab_index'), 4);
-    expect(preferences.getInt('selected_tab_layout_version'), 3);
   });
 }

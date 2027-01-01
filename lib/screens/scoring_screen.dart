@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -49,7 +51,6 @@ class ScoringScreen extends StatefulWidget {
     super.key,
     required this.onProgressChanged,
     required this.onMatchCompleted,
-    required this.onViewAllMatches,
     required this.onVisitorTeamChanged,
     required this.onHostTeamConfigured,
     required this.onAppBarActionsChanged,
@@ -64,7 +65,6 @@ class ScoringScreen extends StatefulWidget {
 
   final ValueChanged<LiveMatchSummary?> onProgressChanged;
   final ValueChanged<ClubFixture> onMatchCompleted;
-  final VoidCallback onViewAllMatches;
   final VoidCallback onVisitorTeamChanged;
   final Future<void> Function(String teamName) onHostTeamConfigured;
   final ValueChanged<List<Widget>> onAppBarActionsChanged;
@@ -98,16 +98,14 @@ class _ScoringScreenState extends State<ScoringScreen> {
   int? _firstInningsRuns;
   int? _targetRuns;
 
-  final TextEditingController _opponentController =
-      TextEditingController(text: 'Riverside Rangers');
+  final TextEditingController _opponentController = TextEditingController();
   final TextEditingController _matchTitleController =
       TextEditingController(text: 'Friendly Match');
   final TextEditingController _seriesNameController =
       TextEditingController(text: 'Cricket Series');
   final TextEditingController _customSeriesLengthController =
       TextEditingController(text: '3');
-  final TextEditingController _homeTeamController =
-      TextEditingController(text: 'Fearless Falcons');
+  final TextEditingController _homeTeamController = TextEditingController();
   final TextEditingController _oversController =
       TextEditingController(text: '20');
 
@@ -187,7 +185,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
   void _prepareQuickMatch() {
     final team = activeClubTeam;
     _homeTeamController.text = team.name;
-    _opponentController.text = 'Riverside Rangers';
+    _opponentController.clear();
     _replaceSquadWithTeam(_homeSquad, team);
     for (final member in _opponentSquad) {
       member.dispose();
@@ -477,28 +475,16 @@ class _ScoringScreenState extends State<ScoringScreen> {
   int? _powerplayOvers = 6;
   int _scorepadColumns = 4;
   _ScorepadTheme? _scorepadTheme = _ScorepadTheme.classic;
-  String _tossWinner = 'Fearless Falcons';
+  String _tossWinner = '';
   TossDecision _tossDecision = TossDecision.bat;
 
-  String _battingTeam = 'Fearless Falcons';
-  String _bowlingTeam = 'Riverside Rangers';
-  String _striker = 'Arjun Rahman';
-  String _nonStriker = 'Zain Malik';
-  String _currentBowler = 'Imran Khan';
-  int _nextBatterIndex = 2;
-  List<String> _battingPlayers = const [
-    'Arjun Rahman',
-    'Zain Malik',
-    'Imran Khan',
-    'Sameer Iqbal',
-    'Daniyal Shah',
-    'Bilal Hussain',
-    'Hamza Ali',
-    'Rayan Ahmed',
-    'Omar Farooq',
-    'Tariq Mahmood',
-    'Faris Siddiqui',
-  ];
+  String _battingTeam = '';
+  String _bowlingTeam = '';
+  String _striker = '';
+  String _nonStriker = '';
+  String _currentBowler = '';
+  int _nextBatterIndex = 0;
+  List<String> _battingPlayers = <String>[];
 
   int _runs = 0;
   int _wickets = 0;
@@ -545,24 +531,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
     super.dispose();
   }
 
-  String _roleForPlayer(String name) {
-    final match = activeTeamPlayers.firstWhere(
-      (player) => player.name == name,
-      orElse: () => ClubPlayer(
-        name: name,
-        initials: ClubPlayer.initialsFromName(name),
-        number: 0,
-        role: 'Batter',
-        runs: 0,
-        wickets: 0,
-        average: 0,
-        strikeRate: 0,
-        bio: '',
-      ),
-    );
-    return _normalizedRole(match.role);
-  }
-
   String _normalizedRole(String playerRole) {
     final role = playerRole.toLowerCase();
     if (role.contains('all-rounder')) return 'All-rounder';
@@ -594,7 +562,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
       : _matchFormat.name.toUpperCase();
 
   String get _homeTeam => _homeTeamController.text.trim().isEmpty
-      ? 'Fearless Falcons'
+      ? activeClubTeam.name
       : _homeTeamController.text.trim();
 
   int? get _selectedSeriesLength {
@@ -1408,14 +1376,64 @@ class _ScoringScreenState extends State<ScoringScreen> {
     return summary.battingTeam == team ? summary.score : '—';
   }
 
+  String _calculateBestPerformer() {
+    final performanceScores = <String, double>{};
+
+    void addScore(String player, double points) {
+      final name = player.trim();
+      if (name.isEmpty) return;
+      performanceScores[name] = (performanceScores[name] ?? 0.0) + points;
+    }
+
+    final scorecards = [
+      if (_firstInningsScorecard != null)
+        _toMatchInningsScorecard(_firstInningsScorecard!),
+      _toMatchInningsScorecard(_captureCurrentScorecard()),
+    ];
+
+    for (final scorecard in scorecards) {
+      for (final batter in scorecard.batters) {
+        double pts = batter.runs.toDouble();
+        pts += batter.fours * 1.0;
+        pts += batter.sixes * 2.0;
+        if (batter.runs >= 50) pts += 25.0;
+        if (batter.runs >= 100) pts += 50.0;
+        addScore(batter.name, pts);
+      }
+      for (final bowler in scorecard.bowlers) {
+        double pts = bowler.wickets * 25.0;
+        if (bowler.balls > 0) {
+          final econ = bowler.runs * 6 / bowler.balls;
+          if (econ < 6.0) {
+            pts += 15.0;
+          } else if (econ < 8.0) {
+            pts += 8.0;
+          }
+        }
+        addScore(bowler.name, pts);
+      }
+    }
+
+    if (performanceScores.isEmpty) {
+      return _striker.isNotEmpty ? _striker : 'Match MVP';
+    }
+
+    final sorted = performanceScores.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return sorted.first.key;
+  }
+
   Future<String?> _showManOfTheMatchDialog() async {
     final players = <String>{
       ..._homeSquad.map((member) => member.name),
       ..._opponentSquad.map((member) => member.name),
       ..._battingPlayers,
     }.where((player) => player.trim().isNotEmpty).toList();
-    var selectedPlayer =
-        players.contains(_striker) ? _striker : players.firstOrNull;
+
+    final bestPerformer = _calculateBestPerformer();
+    var selectedPlayer = players.contains(bestPerformer)
+        ? bestPerformer
+        : (players.contains(_striker) ? _striker : players.firstOrNull);
     var enteredPlayer = '';
     String? errorText;
 
@@ -2859,57 +2877,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
     );
   }
 
-  String _playerInitials(String player) {
-    final trimmed = player.trim();
-    if (trimmed.isEmpty) return '?';
-    final parts = trimmed.split(RegExp(r'\s+'));
-    if (parts.length == 1) {
-      return parts.first.substring(0, 1).toUpperCase();
-    }
-    return '${parts.first.substring(0, 1)}${parts.last.substring(0, 1)}'
-        .toUpperCase();
-  }
-
-  Widget _playerAvatar(String player, {String? imageUrl}) {
-    final hasImage = imageUrl != null && imageUrl.trim().isNotEmpty;
-    return Container(
-      width: 42,
-      height: 42,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: ClubColors.line, width: 1.25),
-        color: ClubColors.surface,
-      ),
-      child: hasImage
-          ? ClipOval(
-              child: Image.network(
-                imageUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Center(
-                  child: Text(
-                    _playerInitials(player),
-                    style: const TextStyle(
-                      color: ClubColors.ink,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-            )
-          : Center(
-              child: Text(
-                _playerInitials(player),
-                style: const TextStyle(
-                  color: ClubColors.ink,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-    );
-  }
-
   void _resetBowlingStats() {
     _bowlerRuns.clear();
     _bowlerBalls.clear();
@@ -2963,52 +2930,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
 
     setState(() => _pendingExtra = null);
     await _applyOutcome(runs: runs, extra: extra);
-  }
-
-  Future<void> _showCustomRunsDialog() async {
-    if (!_matchStarted || _matchPaused) return;
-    final controller = TextEditingController();
-    final runs = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) {
-        String? errorText;
-        return StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('Custom runs'),
-            content: TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                labelText: 'Runs scored',
-                errorText: errorText,
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  final value = int.tryParse(controller.text);
-                  if (value == null || value < 0) {
-                    setDialogState(
-                        () => errorText = 'Enter a valid run total.');
-                    return;
-                  }
-                  Navigator.pop(dialogContext, value);
-                },
-                child: const Text('Record runs'),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    controller.dispose();
-    if (runs != null) await _handleNumericTap(runs);
   }
 
   Future<void> _handleRetireTap() async {
@@ -3766,7 +3687,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
 
     if (selectedBowler != null && mounted) {
       setState(() {
-        _registerOrAddBowler(selectedBowler!);
+        _registerOrAddBowler(selectedBowler);
         _eventLog.insert(0, 'Next over: $_currentBowler to bowl');
       });
     }
@@ -4120,15 +4041,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
         ClubPageHeading(
           title: 'Match scoring',
           subtitle: 'Build a live match in under a minute.',
-          trailing: IconButton(
-            onPressed: widget.onViewAllMatches,
-            tooltip: 'View all matches',
-            icon: const Icon(Icons.calendar_month_rounded),
-            style: IconButton.styleFrom(
-              foregroundColor: ClubColors.goldDark,
-              backgroundColor: ClubColors.gold.withValues(alpha: 0.12),
-            ),
-          ),
         ),
         const SizedBox(height: 14),
         _buildSetupProgress(),
@@ -5117,33 +5029,31 @@ class _ScoringScreenState extends State<ScoringScreen> {
                                 final markerColor = !isFilled
                                     ? Colors.transparent
                                     : isWicket
-                                        ? ClubColors.red.withValues(alpha: 0.14)
+                                        ? const Color(0xFFD32F2F)
                                         : isSix
-                                            ? ClubColors.green
-                                                .withValues(alpha: 0.16)
-                                            : isFour || isExtra
-                                                ? ClubColors.gold
-                                                    .withValues(alpha: 0.22)
-                                                : ClubColors.ink
-                                                    .withValues(alpha: 0.06);
+                                            ? const Color(0xFF5E35B1)
+                                            : isFour
+                                                ? const Color(0xFF2E7D32)
+                                                : isExtra
+                                                    ? const Color(0xFFEF6C00)
+                                                    : ClubColors.ink
+                                                        .withValues(alpha: 0.12);
                                 final markerBorderColor = !isFilled
                                     ? ClubColors.line
                                     : isWicket
-                                        ? ClubColors.red
+                                        ? const Color(0xFFB71C1C)
                                         : isSix
-                                            ? ClubColors.green
-                                            : isFour || isExtra
-                                                ? ClubColors.goldDark
-                                                : ClubColors.ink;
+                                            ? const Color(0xFF4527A0)
+                                            : isFour
+                                                ? const Color(0xFF1B5E20)
+                                                : isExtra
+                                                    ? const Color(0xFFE65100)
+                                                    : ClubColors.ink;
                                 final markerTextColor = !isFilled
                                     ? ClubColors.muted
-                                    : isWicket
-                                        ? ClubColors.red
-                                        : isSix
-                                            ? ClubColors.green
-                                            : isFour || isExtra
-                                                ? ClubColors.goldDark
-                                                : ClubColors.ink;
+                                    : isWicket || isSix || isFour || isExtra
+                                        ? Colors.white
+                                        : ClubColors.ink;
 
                                 return Padding(
                                   padding: EdgeInsets.only(

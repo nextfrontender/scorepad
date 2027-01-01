@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val releaseSigningFile = rootProject.file("key.properties")
+val releaseSigningProperties = Properties()
+if (releaseSigningFile.isFile) {
+    releaseSigningFile.inputStream().use { releaseSigningProperties.load(it) }
 }
 
 android {
@@ -15,10 +23,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.fearless_falcons"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -31,9 +36,28 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            if (releaseSigningFile.isFile) {
+                signingConfig = signingConfigs.create("release") {
+                    storeFile = rootProject.file(
+                        releaseSigningProperties.getProperty("storeFile")
+                            ?: error("Missing storeFile in android/key.properties"),
+                    )
+                    storePassword = releaseSigningProperties.getProperty("storePassword")
+                        ?: error("Missing storePassword in android/key.properties")
+                    keyAlias = releaseSigningProperties.getProperty("keyAlias")
+                        ?: error("Missing keyAlias in android/key.properties")
+                    keyPassword = releaseSigningProperties.getProperty("keyPassword")
+                        ?: error("Missing keyPassword in android/key.properties")
+                }
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 }

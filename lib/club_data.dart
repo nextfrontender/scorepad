@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
+
 class ClubPlayer {
   const ClubPlayer({
     required this.name,
@@ -69,7 +71,7 @@ class ClubTeam {
 
 String selectedTeamId = 'fearless-falcons';
 
-final List<ClubTeam> clubTeams = [
+final List<ClubTeam> _sampleClubTeams = [
   ClubTeam(
     id: 'fearless-falcons',
     name: 'Fearless Falcons',
@@ -255,6 +257,8 @@ final List<ClubTeam> clubTeams = [
   ),
 ];
 
+final List<ClubTeam> clubTeams = kReleaseMode ? <ClubTeam>[] : _sampleClubTeams;
+
 List<ClubPlayer> get clubPlayers =>
     clubTeams.expand((team) => team.members).toList(growable: false);
 
@@ -281,6 +285,11 @@ class ClubFixture {
     this.opponentScore,
     this.manOfTheMatch,
     this.inningsScorecards = const [],
+    this.overs = 20,
+    this.powerplayOvers = 6,
+    this.superSubAvailable = true,
+    this.maxWickets = 10,
+    this.ballType = 'Tape Tennis',
   });
 
   final String opponent;
@@ -295,6 +304,11 @@ class ClubFixture {
   final String? opponentScore;
   final String? manOfTheMatch;
   final List<MatchInningsScorecard> inningsScorecards;
+  final int overs;
+  final int powerplayOvers;
+  final bool superSubAvailable;
+  final int maxWickets;
+  final String ballType;
 
   bool get isUpcoming => result == null;
 
@@ -317,6 +331,11 @@ class ClubFixture {
               ),
             )
             .toList(growable: false),
+        overs: json['overs'] as int? ?? 20,
+        powerplayOvers: json['powerplayOvers'] as int? ?? 6,
+        superSubAvailable: json['superSubAvailable'] as bool? ?? true,
+        maxWickets: json['maxWickets'] as int? ?? 10,
+        ballType: json['ballType'] as String? ?? 'Tape Tennis',
       );
 
   Map<String, dynamic> toJson() => {
@@ -333,6 +352,11 @@ class ClubFixture {
         'manOfTheMatch': manOfTheMatch,
         'inningsScorecards':
             inningsScorecards.map((scorecard) => scorecard.toJson()).toList(),
+        'overs': overs,
+        'powerplayOvers': powerplayOvers,
+        'superSubAvailable': superSubAvailable,
+        'maxWickets': maxWickets,
+        'ballType': ballType,
       };
 }
 
@@ -489,6 +513,24 @@ class ClubSeries {
   int matchesPlayed;
   String? hostTeamId;
   String? opponentTeamId;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'totalMatches': totalMatches,
+        'matchesPlayed': matchesPlayed,
+        'hostTeamId': hostTeamId,
+        'opponentTeamId': opponentTeamId,
+      };
+
+  factory ClubSeries.fromJson(Map<String, dynamic> json) => ClubSeries(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        totalMatches: json['totalMatches'] as int,
+        matchesPlayed: json['matchesPlayed'] as int? ?? 0,
+        hostTeamId: json['hostTeamId'] as String?,
+        opponentTeamId: json['opponentTeamId'] as String?,
+      );
 }
 
 class LiveMatchSummary {
@@ -586,7 +628,7 @@ class LiveMatchSummary {
   }
 }
 
-const upcomingFixtures = [
+const _sampleUpcomingFixtures = [
   ClubFixture(
     opponent: 'Riverside Rangers',
     venue: 'Falcon Ground',
@@ -613,7 +655,10 @@ const upcomingFixtures = [
   ),
 ];
 
-const recentFixtures = [
+final upcomingFixtures =
+    kReleaseMode ? const <ClubFixture>[] : _sampleUpcomingFixtures;
+
+const _sampleRecentFixtures = [
   ClubFixture(
     opponent: 'Westfield Warriors',
     venue: 'Falcon Ground',
@@ -704,10 +749,12 @@ const recentFixtures = [
   ),
 ];
 
-const configuredTournamentNames = <String>[
-  'Autumn League',
-  'Pre-season friendly',
-];
+final recentFixtures =
+    kReleaseMode ? const <ClubFixture>[] : _sampleRecentFixtures;
+
+final configuredTournamentNames = kReleaseMode
+    ? const <String>[]
+    : const <String>['Autumn League', 'Pre-season friendly'];
 
 List<ClubFixture> fixturesForTournament(String tournament) {
   final normalized = tournament.trim();
@@ -765,3 +812,143 @@ class ClubSummary {
 
   double get winRate => matchesPlayed == 0 ? 0 : (wins / matchesPlayed) * 100;
 }
+
+class TeamSeasonStats {
+  const TeamSeasonStats({
+    required this.played,
+    required this.won,
+    required this.lost,
+    required this.tied,
+    required this.noResult,
+    required this.points,
+    required this.netRunRate,
+    required this.runsScored,
+    required this.oversBatted,
+    required this.runsConceded,
+    required this.oversBowled,
+  });
+
+  final int played;
+  final int won;
+  final int lost;
+  final int tied;
+  final int noResult;
+  final int points;
+  final double netRunRate;
+  final int runsScored;
+  final double oversBatted;
+  final int runsConceded;
+  final double oversBowled;
+
+  String get formattedNrr {
+    final prefix = netRunRate > 0 ? '+' : '';
+    return '$prefix${netRunRate.toStringAsFixed(3)}';
+  }
+
+  String get winPercentage =>
+      played == 0 ? '0.0%' : '${((won / played) * 100).toStringAsFixed(1)}%';
+}
+
+TeamSeasonStats calculateTeamSeasonStats(
+  List<ClubFixture> fixtures, {
+  String teamName = 'Fearless Falcons',
+}) {
+  int played = 0;
+  int won = 0;
+  int lost = 0;
+  int tied = 0;
+  int noResult = 0;
+  int runsScored = 0;
+  double oversBatted = 0.0;
+  int runsConceded = 0;
+  double oversBowled = 0.0;
+
+  for (final fixture in fixtures) {
+    if (fixture.result == null) continue;
+    played++;
+
+    final resultStr = fixture.result!.toLowerCase();
+    if (resultStr.contains('won') || resultStr.contains('win')) {
+      won++;
+    } else if (resultStr.contains('lost') || resultStr.contains('loss')) {
+      lost++;
+    } else if (resultStr.contains('tie') || resultStr.contains('tied')) {
+      tied++;
+    } else {
+      noResult++;
+    }
+
+    if (fixture.inningsScorecards.isNotEmpty) {
+      for (final scorecard in fixture.inningsScorecards) {
+        final isBatting = scorecard.battingTeam.toLowerCase().contains(teamName.toLowerCase()) ||
+            scorecard.battingTeam.toLowerCase().contains('falcons');
+        final isAllOut = scorecard.wickets >= 10;
+        final actualOvers = (scorecard.balls ~/ 6) + (scorecard.balls % 6) / 6.0;
+        final effectiveOvers = (isAllOut && scorecard.oversLimit > 0)
+            ? scorecard.oversLimit.toDouble()
+            : (actualOvers == 0 ? 20.0 : actualOvers);
+
+        if (isBatting) {
+          runsScored += scorecard.runs;
+          oversBatted += effectiveOvers;
+        } else {
+          runsConceded += scorecard.runs;
+          oversBowled += effectiveOvers;
+        }
+      }
+    } else {
+      final falconsParsed = _parseScoreString(fixture.falconsScore);
+      final opponentParsed = _parseScoreString(fixture.opponentScore);
+      if (falconsParsed != null && opponentParsed != null) {
+        runsScored += falconsParsed.runs;
+        oversBatted += falconsParsed.isAllOut
+            ? (falconsParsed.oversLimit > 0 ? falconsParsed.oversLimit : 20.0)
+            : falconsParsed.overs;
+        runsConceded += opponentParsed.runs;
+        oversBowled += opponentParsed.isAllOut
+            ? (opponentParsed.oversLimit > 0 ? opponentParsed.oversLimit : 20.0)
+            : opponentParsed.overs;
+      }
+    }
+  }
+
+  final points = (won * 2) + (tied * 1) + (noResult * 1);
+  final nrr = (oversBatted > 0 && oversBowled > 0)
+      ? (runsScored / oversBatted) - (runsConceded / oversBowled)
+      : 0.0;
+
+  return TeamSeasonStats(
+    played: played,
+    won: won,
+    lost: lost,
+    tied: tied,
+    noResult: noResult,
+    points: points,
+    netRunRate: nrr,
+    runsScored: runsScored,
+    oversBatted: oversBatted,
+    runsConceded: runsConceded,
+    oversBowled: oversBowled,
+  );
+}
+
+class _ParsedScore {
+  const _ParsedScore(this.runs, this.wickets, this.overs, this.oversLimit, this.isAllOut);
+  final int runs;
+  final int wickets;
+  final double overs;
+  final double oversLimit;
+  final bool isAllOut;
+}
+
+_ParsedScore? _parseScoreString(String? scoreStr) {
+  if (scoreStr == null || scoreStr.isEmpty) return null;
+  final match = RegExp(r'(\d+)(?:/(\d+))?\s*(?:\(([\d.]+)\))?').firstMatch(scoreStr);
+  if (match == null) return null;
+  final runs = int.tryParse(match.group(1) ?? '0') ?? 0;
+  final wickets = int.tryParse(match.group(2) ?? '0') ?? 0;
+  final oversVal = double.tryParse(match.group(3) ?? '20.0') ?? 20.0;
+  final isAllOut = wickets >= 10;
+  return _ParsedScore(runs, wickets, oversVal, 20.0, isAllOut);
+}
+
