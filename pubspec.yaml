@@ -51,5 +51,16 @@ flutter_launcher_icons:
 flutter:
   uses-material-design: true
   assets:
-    - assets/images/
+    - assets/images/main_logo_512.png
+    - assets/images/ic_launcher_round_512.png
+    - assets/images/play_store_icon_512.png
+    - assets/images/wordmark.png
+    - assets/images/wordmark_app.png
+    - assets/images/score_sheet_light.png
+    - assets/images/score_sheet_dark.png
+    - assets/images/adaptive_icon_reference.png
+    - assets/images/fearless_falcons_app_icon.jpg
+    - assets/images/fearless_falcons_app_icon.png
+    - assets/images/fearless_falcons_splash.jpg
+    - assets/images/bcb_scoresheet_template.png
 
