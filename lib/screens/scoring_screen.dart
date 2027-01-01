@@ -477,6 +477,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
   _ScorepadTheme? _scorepadTheme = _ScorepadTheme.classic;
   String _tossWinner = '';
   TossDecision _tossDecision = TossDecision.bat;
+  bool _superSubAvailable = true;
 
   String _battingTeam = '';
   String _bowlingTeam = '';
@@ -2352,6 +2353,15 @@ class _ScoringScreenState extends State<ScoringScreen> {
     );
   }
 
+  String get _setupFooterLabel {
+    return switch (_setupStep) {
+      0 => 'Next: Match Rules',
+      1 => 'Next: Squad & Playing XI',
+      2 => 'Next: Toss & Openers',
+      _ => 'START MATCH NOW',
+    };
+  }
+
   Widget _buildSetupFooter({
     required String label,
     required VoidCallback onPressed,
@@ -4070,27 +4080,87 @@ class _ScoringScreenState extends State<ScoringScreen> {
                 children: [
                   _buildSetupStepIntro(),
                   if (_setupStep == 0) ...[
-                    ClubSurfaceCard(
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: ClubColors.ink,
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(
+                            color: ClubColors.ink.withValues(alpha: 0.2),
+                            blurRadius: 20,
+                            offset: const Offset(0, 10),
+                          ),
+                        ],
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Choose the teams',
-                            style: TextStyle(
-                              color: ClubColors.ink,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
+                          Row(
+                            children: [
+                              const ClubMark(size: 38),
+                              const SizedBox(width: 10),
+                              const Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'TEAMS & MATCHUP',
+                                    style: TextStyle(
+                                      color: ClubColors.gold,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 1.2,
+                                    ),
+                                  ),
+                                  Text(
+                                    'CricHeroes Live Match Setup',
+                                    style: TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const Spacer(),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      ClubColors.gold.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Text(
+                                  'STEP 1/4',
+                                  style: TextStyle(
+                                    color: ClubColors.gold,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 12),
-                          ClubSurfaceCard(
-                            padding: const EdgeInsets.all(14),
+                          const SizedBox(height: 18),
+                          const Divider(color: Colors.white12, height: 1),
+                          const SizedBox(height: 16),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.15),
+                              ),
+                            ),
                             child: Row(
                               children: [
                                 ClubTeamLogo(
                                   name: homeTeam,
                                   logoUrl: _teamLogoUrl(homeTeam),
-                                  size: 42,
+                                  size: 40,
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -4099,9 +4169,17 @@ class _ScoringScreenState extends State<ScoringScreen> {
                                     controller: _homeTeamController,
                                     textCapitalization:
                                         TextCapitalization.words,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                     decoration: const InputDecoration(
-                                      labelText: 'YOUR TEAM',
-                                      border: OutlineInputBorder(),
+                                      labelText: 'TEAM 1 (HOST)',
+                                      labelStyle:
+                                          TextStyle(color: ClubColors.gold),
+                                      border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
                                     ),
                                     onChanged: (_) => setState(() {}),
                                   ),
@@ -4109,53 +4187,184 @@ class _ScoringScreenState extends State<ScoringScreen> {
                               ],
                             ),
                           ),
-                          if (widget.teamSetupPending) ...[
-                            const SizedBox(height: 8),
-                            const Text(
-                              'Your team is saved when you continue. You can update its details and squad later in Teams.',
-                              style: TextStyle(
-                                color: ClubColors.muted,
-                                fontSize: 12,
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 10),
                             child: Center(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: ClubColors.ink,
-                                  borderRadius: BorderRadius.all(
-                                    Radius.circular(20),
-                                  ),
-                                ),
-                                child: Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 5,
-                                  ),
-                                  child: Text(
-                                    'VS',
-                                    style: TextStyle(
-                                      color: ClubColors.gold,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 0.8,
-                                    ),
+                              child: CircleAvatar(
+                                radius: 16,
+                                backgroundColor: ClubColors.gold,
+                                child: Text(
+                                  'VS',
+                                  style: TextStyle(
+                                    color: ClubColors.ink,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
                                   ),
                                 ),
                               ),
                             ),
                           ),
                           _visitorTeamPicker(),
-                          const SizedBox(height: 10),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ClubSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Select Ball Type',
+                            style: TextStyle(
+                              color: ClubColors.ink,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              'Tape Tennis',
+                              'Leather Ball',
+                              'Heavy Tennis',
+                              'Other'
+                            ]
+                                .map(
+                                  (type) => ChoiceChip(
+                                    label: Text(type),
+                                    selected: _ballType == type,
+                                    onSelected: (_) =>
+                                        setState(() => _ballType = type),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: _matchTitleController,
+                            decoration: const InputDecoration(
+                              labelText: 'Match / Competition Name',
+                              prefixIcon: Icon(Icons.emoji_events_outlined),
+                            ),
+                          ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 14),
                   ],
                   if (_setupStep == 1) ...[
+                    ClubSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Match Rules & Settings',
+                            style: TextStyle(
+                              color: ClubColors.ink,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Set innings overs, powerplay limit, max wickets, and super sub.',
+                            style: TextStyle(
+                              color: ClubColors.muted,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Innings Overs',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            children: [5, 8, 10, 15, 20, 50].map((o) {
+                              final sel = _oversController.text == '$o';
+                              return ChoiceChip(
+                                label: Text('$o Overs'),
+                                selected: sel,
+                                onSelected: (_) {
+                                  setState(() {
+                                    _oversController.text = '$o';
+                                    final val = int.tryParse('$o');
+                                    if (val != null) _overs = val;
+                                  });
+                                },
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _oversController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Custom Innings Overs',
+                              prefixIcon: Icon(Icons.sports_cricket_rounded),
+                            ),
+                            onChanged: (val) {
+                              final parsed = int.tryParse(val.trim());
+                              if (parsed != null && parsed > 0) {
+                                setState(() => _overs = parsed);
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 18),
+                          const Text(
+                            'Powerplay Overs',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            children: [2, 3, 4, 6].map((p) {
+                              final sel = _activePowerplayOvers == p;
+                              return ChoiceChip(
+                                label: Text('$p Overs'),
+                                selected: sel,
+                                onSelected: (_) =>
+                                    setState(() => _powerplayOvers = p),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 16),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: ClubColors.paper,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: ClubColors.line),
+                            ),
+                            child: SwitchListTile(
+                              title: const Text(
+                                'Super Sub Available',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              subtitle: const Text(
+                                'Allow tactical player substitution',
+                              ),
+                              value: _superSubAvailable,
+                              onChanged: (val) =>
+                                  setState(() => _superSubAvailable = val),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  if (_setupStep == 2) ...[
                     ClubSurfaceCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -4173,7 +4382,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                             _addPlayersDuringMatch
                                 ? 'Add your opening batters and bowler now. You can add the rest of the players while scoring.'
                                 : 'Add your team’s playing XI. Opponent names can be added as they bat or bowl.',
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: ClubColors.muted,
                               fontSize: 12,
                               height: 1.45,
@@ -4250,13 +4459,13 @@ class _ScoringScreenState extends State<ScoringScreen> {
                     ),
                     const SizedBox(height: 14),
                   ],
-                  if (_setupStep == 2) ...[
+                  if (_setupStep == 3) ...[
                     ClubSurfaceCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Go for toss',
+                            'Toss & Opening Players',
                             style: TextStyle(
                               color: ClubColors.ink,
                               fontSize: 18,
@@ -4319,19 +4528,9 @@ class _ScoringScreenState extends State<ScoringScreen> {
                               });
                             },
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  if (_setupStep == 3) ...[
-                    ClubSurfaceCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Divider(height: 16),
+                          const Divider(height: 24),
                           const Text(
-                            'Add batter and bowler',
+                            'Opening Batters & Bowler',
                             style: TextStyle(
                               color: ClubColors.ink,
                               fontSize: 15,
@@ -4340,7 +4539,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                           ),
                           const SizedBox(height: 12),
                           _buildPlayerSelector(
-                            label: 'Opening batter',
+                            label: 'Opening batter (Striker)',
                             value: _openingBatterOne,
                             options: _eligibleBatters(_setupBattingSquad),
                             onChanged: (value) {
@@ -4435,12 +4634,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
         ),
         const SizedBox(height: 10),
         _buildSetupFooter(
-          label: switch (_setupStep) {
-            0 => 'Next: Match Rules',
-            1 => 'Next: Squad & Playing XI',
-            2 => 'Next: Toss & Openers',
-            _ => 'START MATCH NOW',
-          },
+          label: _setupFooterLabel,
           onPressed: _setupStep == 3 ? _startMatch : _continueSetupStep,
         ),
       ],
