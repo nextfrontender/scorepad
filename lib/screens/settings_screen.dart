@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher_string.dart';
 
 import '../club_theme.dart';
 import '../core/app_appearance.dart';
@@ -193,6 +194,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             ),
             const SizedBox(height: 14),
             _BrandingPreview(),
+            const SizedBox(height: 14),
+            _UpdatesSection(),
           ],
         ),
       ),
@@ -374,6 +377,37 @@ class _BrandingPreview extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _UpdatesSection extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsSection(
+      title: 'App updates & releases',
+      subtitle: 'Check for the latest version and download updates from GitHub.',
+      child: SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: () async {
+            const url = 'https://github.com/nextfrontender/scorepad/releases';
+            if (await canLaunchUrlString(url)) {
+              await launchUrlString(url, mode: LaunchMode.externalApplication);
+            } else {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Could not open GitHub releases page.'),
+                  ),
+                );
+              }
+            }
+          },
+          icon: const Icon(Icons.system_update_rounded),
+          label: const Text('Check for Updates on GitHub'),
+        ),
       ),
     );
   }
