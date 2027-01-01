@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 import '../club_theme.dart';
 import '../core/app_appearance.dart';
+import '../data/local_json_database.dart';
 import '../widgets/club_widgets.dart';
 
 class AppSettingsScreen extends StatefulWidget {
@@ -196,6 +197,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             _BrandingPreview(),
             const SizedBox(height: 14),
             _UpdatesSection(),
+            const SizedBox(height: 14),
+            _DataManagementSection(),
           ],
         ),
       ),
@@ -410,5 +413,81 @@ class _UpdatesSection extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _DataManagementSection extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsSection(
+      title: 'Data & Local Storage',
+      subtitle:
+          'All scoring, team, and player data is saved permanently on this device until deleted.',
+      child: Column(
+        children: [
+          OutlinedButton.icon(
+            onPressed: () => _showClearDataDialog(context),
+            icon: const Icon(Icons.delete_forever_rounded,
+                color: ClubColors.red),
+            label: const Text('Clear Local Match History',
+                style: TextStyle(color: ClubColors.red)),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: ClubColors.red),
+              minimumSize: const Size(double.infinity, 48),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showClearDataDialog(BuildContext context) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Clear All Saved Matches?'),
+        content: const Text(
+          'This will permanently delete all completed match scorecards saved locally on this device. Team rosters and appearance settings will be preserved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: ClubColors.red),
+            child: const Text('Clear Data'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true || !context.mounted) return;
+
+    try {
+      final db = await LocalJsonDatabase.open();
+      final records = await db.readAll('fixtures');
+      for (final record in records) {
+        final id = record['id'] as String?;
+        if (id != null) {
+          await db.delete('fixtures', id);
+        }
+      }
+      await db.delete('matches', 'active');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('All local match data deleted permanently.'),
+          ),
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error clearing data: $error')),
+        );
+      }
+    }
   }
 }

@@ -6,6 +6,12 @@ import '../data/local_json_database.dart';
 import '../widgets/club_widgets.dart';
 import 'match_result_screen.dart';
 
+class _HistoryRecord {
+  const _HistoryRecord(this.id, this.fixture);
+  final String id;
+  final ClubFixture fixture;
+}
+
 class MatchHistoryScreen extends StatefulWidget {
   const MatchHistoryScreen({
     super.key,
@@ -24,7 +30,7 @@ class MatchHistoryScreen extends StatefulWidget {
 
 class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
   bool _loading = true;
-  List<ClubFixture> _completedMatches = [];
+  List<_HistoryRecord> _completedMatches = [];
 
   @override
   void initState() {
@@ -35,19 +41,20 @@ class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
   Future<void> _loadHistory() async {
     try {
       final records = await widget.database.readAll('fixtures');
-      final fixtures = records
+      final items = records
           .map((record) {
+            final id = record['id'] as String?;
             final data = record['data'];
-            if (data is Map<String, dynamic>) {
-              return ClubFixture.fromJson(data);
+            if (id != null && data is Map<String, dynamic>) {
+              return _HistoryRecord(id, ClubFixture.fromJson(data));
             }
             return null;
           })
-          .whereType<ClubFixture>()
+          .whereType<_HistoryRecord>()
           .toList();
       if (mounted) {
         setState(() {
-          _completedMatches = fixtures;
+          _completedMatches = items;
           _loading = false;
         });
       }
@@ -55,6 +62,39 @@ class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
       if (mounted) {
         setState(() => _loading = false);
       }
+    }
+  }
+
+  Future<void> _deleteMatch(String recordId, ClubFixture fixture) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete match?'),
+        content: Text(
+          'Are you sure you want to delete the match vs ${fixture.opponent}? This will permanently remove it from local database storage.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: ClubColors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    await widget.database.delete('fixtures', recordId);
+    await _loadHistory();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Match vs ${fixture.opponent} deleted.')),
+      );
     }
   }
 
@@ -76,7 +116,7 @@ class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
                   const ClubPageHeading(
                     title: 'Past & Active Matches',
                     subtitle:
-                        'Resume active scoring or review completed match results saved locally.',
+                        'Resume active scoring or review and manage completed match results saved locally.',
                   ),
                   const SizedBox(height: 20),
                   if (hasActiveMatch) ...[
@@ -166,7 +206,7 @@ class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
                     )
                   else
                     ..._completedMatches.map(
-                      (fixture) => Padding(
+                      (item) => Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: ClubSurfaceCard(
                           child: InkWell(
@@ -174,7 +214,7 @@ class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
                               Navigator.of(context).push<void>(
                                 MaterialPageRoute<void>(
                                   builder: (_) =>
-                                      MatchResultScreen(fixture: fixture),
+                                      MatchResultScreen(fixture: item.fixture),
                                 ),
                               );
                             },
@@ -204,7 +244,7 @@ class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          'vs ${fixture.opponent}',
+                                          'vs ${item.fixture.opponent}',
                                           style: theme.textTheme.titleSmall
                                               ?.copyWith(
                                             fontWeight: FontWeight.w800,
@@ -212,13 +252,13 @@ class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
                                         ),
                                         const SizedBox(height: 3),
                                         Text(
-                                          '${fixture.date}  ·  ${fixture.competition}',
+                                          '${item.fixture.date}  ·  ${item.fixture.competition}',
                                           style: theme.textTheme.bodySmall,
                                         ),
-                                        if (fixture.result != null) ...[
+                                        if (item.fixture.result != null) ...[
                                           const SizedBox(height: 4),
                                           Text(
-                                            fixture.result!,
+                                            item.fixture.result!,
                                             style: const TextStyle(
                                               color: ClubColors.green,
                                               fontWeight: FontWeight.w700,
@@ -228,6 +268,16 @@ class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
                                         ],
                                       ],
                                     ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Delete match result',
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      color: ClubColors.red,
+                                      size: 20,
+                                    ),
+                                    onPressed: () =>
+                                        _deleteMatch(item.id, item.fixture),
                                   ),
                                   const Icon(
                                     Icons.chevron_right_rounded,

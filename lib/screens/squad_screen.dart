@@ -271,6 +271,7 @@ class _SquadScreenState extends State<SquadScreen> {
                         player: player,
                         onTap: () => _showPlayerDetails(context, player),
                         onEdit: () => _editMember(player),
+                        onDelete: () => _deleteMember(player),
                       ),
                     ),
                   ),
@@ -280,6 +281,41 @@ class _SquadScreenState extends State<SquadScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _deleteMember(ClubPlayer player) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete player?'),
+        content: Text(
+          'Are you sure you want to remove ${player.name} from the squad permanently?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: ClubColors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    final team = _currentTeam;
+    team.members.removeWhere((m) => m.name == player.name && m.number == player.number);
+    await widget.onTeamUpdated(team);
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${player.name} removed from squad.')),
+      );
+    }
   }
 
   void _showAddTeamDialog() => _showTeamDialog();
@@ -699,11 +735,13 @@ class _PlayerTile extends StatelessWidget {
     required this.player,
     required this.onTap,
     required this.onEdit,
+    required this.onDelete,
   });
 
   final ClubPlayer player;
   final VoidCallback onTap;
   final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -752,6 +790,12 @@ class _PlayerTile extends StatelessWidget {
                 onPressed: onEdit,
                 icon: const Icon(Icons.edit_rounded, size: 18),
                 color: ClubColors.muted,
+              ),
+              IconButton(
+                tooltip: 'Delete player',
+                onPressed: onDelete,
+                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                color: ClubColors.red,
               ),
               const Icon(
                 Icons.chevron_right_rounded,
