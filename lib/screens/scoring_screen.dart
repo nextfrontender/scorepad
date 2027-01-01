@@ -2171,12 +2171,12 @@ class _ScoringScreenState extends State<ScoringScreen> {
   }
 
   Widget _buildSetupProgress() {
-    const steps = ['Teams', 'Players', 'Toss', 'Openers'];
+    const steps = ['Teams', 'Rules', 'Squad', 'Toss & Openers'];
     const icons = [
       Icons.groups_rounded,
-      Icons.group_add_rounded,
+      Icons.tune_rounded,
+      Icons.badge_rounded,
       Icons.emoji_events_rounded,
-      Icons.sports_cricket_rounded,
     ];
     return ClubSurfaceCard(
       padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
@@ -2280,21 +2280,21 @@ class _ScoringScreenState extends State<ScoringScreen> {
 
   Widget _buildSetupStepIntro() {
     const titles = [
-      'Choose your teams',
-      'Build your squads',
-      'It’s toss time',
-      'Pick your openers',
+      'Teams & Ball Type',
+      'Match Rules & Settings',
+      'Squad & Playing XI',
+      'Toss & Openers',
     ];
     const descriptions = [
-      'Set the sides and match details before the first ball.',
-      'Add your playing XI and the players you know for your visitors.',
-      'Choose who won the toss and whether they bat or bowl first.',
-      'Select the opening batters and the first bowler.',
+      'Choose host and visitor teams, competition, and ball type.',
+      'Configure overs per innings, powerplay limit, max wickets, and super sub.',
+      'Add your playing XI and specify captains and wicket-keepers.',
+      'Record the toss decision and select opening batters & bowler.',
     ];
     const icons = [
       Icons.stadium_rounded,
+      Icons.tune_rounded,
       Icons.groups_rounded,
-      Icons.monetization_on_rounded,
       Icons.sports_cricket_rounded,
     ];
     return Container(
@@ -4436,10 +4436,10 @@ class _ScoringScreenState extends State<ScoringScreen> {
         const SizedBox(height: 10),
         _buildSetupFooter(
           label: switch (_setupStep) {
-            0 => 'Continue to players',
-            1 => 'Continue to toss',
-            2 => 'Choose openers',
-            _ => 'Start scoring',
+            0 => 'Next: Match Rules',
+            1 => 'Next: Squad & Playing XI',
+            2 => 'Next: Toss & Openers',
+            _ => 'START MATCH NOW',
           },
           onPressed: _setupStep == 3 ? _startMatch : _continueSetupStep,
         ),
